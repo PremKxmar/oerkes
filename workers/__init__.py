@@ -1,9 +1,12 @@
-"""Workers for the merger POC. Each module maps to one owner:
+"""Orkes workers, one module per owner:
 
-poc1.py        hub, wave close-out, rollback, cutover report
-poc2.py        stack assessment (agent lives in agents/compare_agent.py)
-poc5.py        self-heal
-poc6.py        reconciliation
-migrate.py     per-type migration steps used by migrate_component
-governance.py  shared policy check and failure events
+poc1.py        event intake, playbook routing, wave lifecycle, final status
+poc2.py        inventories, normalisation, tagging, rules, LangGraph agent, plan
+poc5.py        self-healing: classify, diagnose, recover, health check, fallback
+poc6.py        reconciliation: batches, compare, classify, explain, resolve, report
+migrate.py     migrate_integration (data / integration / platform) and its operations
+rollback.py    rollback_wave
+governance.py  approvals (open / record decision) and shared_governance
+events.py      failure_to_event
+common.py      shared helpers and the output contract
 """

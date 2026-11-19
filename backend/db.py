@@ -10,7 +10,6 @@ from contextlib import contextmanager
 from functools import lru_cache
 from typing import Iterator
 
-import sqlalchemy
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine

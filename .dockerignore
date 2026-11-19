@@ -1,0 +1,6 @@
+.venv
+.env
+.pgdata
+.pgdata-test
+__pycache__
+reports/runs
