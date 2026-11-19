@@ -1,0 +1,61 @@
+{
+ "mrg-077:demo": {
+  "scenario": "mrg-077:demo",
+  "workflowId": "st4r9520bebc-e452-11f1-a402-26538773a143",
+  "orkes_status": "COMPLETED",
+  "merger_status": "COMPLETED",
+  "expected": "COMPLETED",
+  "ok": true,
+  "seconds": 152.1,
+  "executions": 35,
+  "by_workflow": {
+   "poc1_orchestrator": 1,
+   "poc2_stack_assessment": 1,
+   "poc2_assess_capability": 7,
+   "shared_governance": 1,
+   "poc1_execute_plan": 1,
+   "migrate_integration": 5,
+   "poc5_self_heal": 3,
+   "verify_and_repair": 2,
+   "poc6_reconcile": 3,
+   "poc6_compare_batch": 11
+  },
+  "approvals": [
+   "ARCHITECTURE_REVIEW:APPROVED:alice.architect",
+   "PLAN:APPROVED:prem.owner",
+   "WAVE:APPROVED:carol.cab",
+   "WAVE:APPROVED:carol.cab",
+   "MAPPING:APPROVED:dana.data",
+   "WAVE:APPROVED:carol.cab"
+  ],
+  "heals": [
+   [
+    "CREDENTIAL_EXPIRED",
+    "RECOVERED"
+   ],
+   [
+    "FIELD_FORMAT",
+    "RECOVERED"
+   ],
+   [
+    "MISSING_RECORDS",
+    "RECOVERED"
+   ]
+  ],
+  "recon": [
+   "NEEDS_REPAIR",
+   "MATCHED",
+   "MATCHED"
+  ],
+  "failed_tasks": [],
+  "evidence": [
+   "All waves closed and reconciled",
+   "Bank C acquires Bank D (second merger): final status COMPLETED",
+   "12 systems assessed (6 acquirer, 6 acquired); recommendations {'REPLACE': 2, 'MIGRATE': 3, 'KEEP': 1}",
+   "Plan mrg-077-plan-v1: 3 waves, risk HIGH; w1 CLOSED, w2 CLOSED, w3 CLOSED",
+   "Approvals: 6 requested, 6 approved, 0 rejected/timed out",
+   "Self-healing: {'RECOVERED': 3}",
+   "Reconciliation runs: 3 (NEEDS_REPAIR, MATCHED, MATCHED); open discrepancies 0, accepted exceptions 0"
+  ]
+ }
+}

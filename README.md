@@ -227,11 +227,11 @@ python -m scripts.show --sync         # copy the execution tree into SQL
 | Interactive approvals over the live control API (`mrg-077`) | 6 gates, each paused until the named approver decided; COMPLETED |
 | Alembic | all 5 databases built from empty by the migrations (15 tables per bank, 21 control-plane, + version tables) |
 | Baseline "42 runs" | reproduced from commit `80df01c` (`docs/evidence/baseline_run_counts.json`) |
-| Orkes cluster | **not run**: no credentials available on the build machine |
+| Orkes cluster (Orkes 5.6.2) | all 7 scenarios + the failureWorkflow chain PASS on developer.orkescloud.com (see docs/ORKES_INTEGRATION.md) |
 
 ## 22. Limitations and future scope
 
-* **Not executed on Orkes.** The definitions are validated and executed by a local interpreter of the same JSON. HUMAN-task form registration and completion via the Orkes human-task API must be verified on the cluster (`--approval-task WAIT` is the fallback).
+* **Orkes:** verified on an Orkes developer cluster (5.6.2): all scenarios, HUMAN tasks, retries and failureWorkflow. Two cluster-only fixes came out of it (HUMAN config under `inputParameters.__humanTaskDefinition`; `$schema` in the form). Group assignment of HUMAN tasks is opt-in (`--assign-groups`) and was not tested because the groups do not exist in that account.
 * **No real LLM evaluated.** Provider code for OpenAI-compatible endpoints and Anthropic is unit-tested against mocked HTTP. Run the evaluation with a key to get model numbers.
 * **Not in use: BUSINESS_RULE, LLM_CHAT_COMPLETE, AI prompt templates and Orkes event handlers.** Rules and LLM calls run in workers (documented trade-off). A CSV export for business-rule sheets is provided.
 * **docker-compose.yml** is written but was not run (no Docker on the build machine). The same services were run as processes.

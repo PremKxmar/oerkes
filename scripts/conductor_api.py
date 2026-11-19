@@ -4,9 +4,8 @@ Orkes needs an application access key (Applications > create key) in
 CONDUCTOR_AUTH_KEY / CONDUCTOR_AUTH_SECRET; a UI login does not work for the
 API. A local open-source Conductor needs no key.
 
-NOTE: written against the public Conductor/Orkes REST API. It has not been run
-against an Orkes cluster from this repository's build machine (no credentials
-were available); see docs/ORKES_INTEGRATION.md for what to verify first.
+Verified against Orkes 5.6.2 (developer.orkescloud.com): metadata registration,
+starting runs, HUMAN-task claim/complete, execution trees; see docs/ORKES_INTEGRATION.md.
 """
 from __future__ import annotations
 

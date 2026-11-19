@@ -191,7 +191,7 @@ Same 12 workflows, workers and rules. Result: **COMPLETED** (35 executions).
 
 ## 13. What is left, and what we need
 
-* **Orkes cluster run.** Needs an application key, the groups, and the human-task form. The definitions and scripts are ready; HUMAN completion via the Orkes API must be verified on the cluster.
+* **Orkes: done.** All 7 scenarios and the failureWorkflow chain pass on an Orkes developer cluster (5.6.2), with real HUMAN tasks. Next: create the approver groups so tasks are assigned to people in the Orkes inbox (`--assign-groups`).
 * **LLM key**, to evaluate a real model against the benchmark (architects to review the benchmark).
 * **Later:**
   * BUSINESS_RULE sheets (CSV export exists)

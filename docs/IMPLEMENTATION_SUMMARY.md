@@ -10,7 +10,7 @@ verification log in the README.
 |---|---|---|---|---|
 | 1 | Mock banks backed by SQL databases | Yes (PostgreSQL, 4 bank databases, Alembic) | `banks/models.py`, `banks/seed.py`, `migrations/`, `scripts/setup_database.py` | conftest builds test DBs via Alembic; `test_bank_apis.py` (all) |
 | 2 | Bank APIs independently accessible | Yes (one process + port + DB per bank) | `banks/service.py`, `banks/run.py`, `scripts/run_stack.py` | live stack run: 5 listeners, curl with/without key (README log) |
-| 3 | Orkes <-> banks via workers/adapters | Yes (outbound polling workers, adapter); **not run on an Orkes cluster** | `workers/*.py`, `backend/adapters/bank_client.py`, `scripts/deploy.py`, `scripts/conductor_api.py` | e2e via local executor; `test_adapter_normalises_both_contracts_and_classifies_errors` |
+| 3 | Orkes <-> banks via workers/adapters | Yes (outbound polling workers, adapter); **verified on Orkes 5.6.2**: 7 scenarios + failureWorkflow | `workers/*.py`, `backend/adapters/bank_client.py`, `scripts/deploy.py`, `scripts/conductor_api.py` | e2e via local executor; `test_adapter_normalises_both_contracts_and_classifies_errors` |
 | 4 | Twelve workflows defined and working | Yes | `workflows/build.py`, `workflows/defs/*.json` | `test_workflow_definitions.py`; every e2e test |
 | 5 | POC 2 assesses inventories, builds plan | Yes | `workers/poc2.py`, `backend/inventory.py`, `backend/planner.py` | `test_scenario_1_assessment_and_plan_as_independent_workflows` |
 | 6 | Rules + LangGraph work together | Yes | `config/rules.yaml`, `backend/rules.py`, `agents/assessment_agent.py` | `test_rules.py`, `test_llm_and_agent.py` |
@@ -47,7 +47,7 @@ verification log in the README.
 
 ## Remaining external dependencies
 
-1. Orkes application key and secret, groups, and the human-task form template (see the checklist in `docs/ORKES_INTEGRATION.md`).
+1. Orkes groups, if HUMAN tasks should be assigned to Orkes users (`--assign-groups`); everything else on Orkes is verified.
 2. An LLM endpoint and key, to evaluate a real model (`LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`).
 3. A public tunnel URL if the HTTP task must run from Orkes Cloud.
 4. Docker, to use `docker-compose.yml` (written but not run here).

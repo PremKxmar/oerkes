@@ -87,4 +87,4 @@ tests/unit/test_workflow_definitions.py::test_generated_json_is_up_to_date
 tests/unit/test_workflow_definitions.py::test_contract_matches_schema
 tests/unit/test_workflow_definitions.py::test_executor_semantics
 tests/unit/test_workflow_definitions.py::test_real_definitions_load_into_the_executor
-89 passed in 119.60s (0:01:59)
+89 passed in 79.31s (0:01:19)

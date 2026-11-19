@@ -38,17 +38,40 @@ Without `healthCheckUrl` the SWITCH skips the HTTP task and the worker-based hea
 | LLM instructions | `agents/prompts/*.yaml` | Orkes AI prompt templates (not deployed; see below) |
 | Waves, windows, limits, tolerances | merger YAML | same file, read by workers through `correlationId` |
 
+## Verified on Orkes
+
+| Scenario (Orkes 5.6.2, developer.orkescloud.com) | Orkes status | Merger status | Executions | Time |
+|---|---|---|---|---|
+| mrg-042 demo (401 + mapping + 12 missing transactions) | COMPLETED | COMPLETED | 50 | 217 s |
+| mrg-042 happy | COMPLETED | COMPLETED | 40 | 149 s |
+| mrg-042 exceptions | COMPLETED | COMPLETED_WITH_EXCEPTIONS | 50 | 203 s |
+| mrg-042 rollback | COMPLETED | ROLLED_BACK | 29 | 120 s |
+| mrg-042 transient (Orkes task retries, then POC 5) | COMPLETED | COMPLETED | 41 | 162 s |
+| mrg-042 unsafe (architect rejects) | COMPLETED | BLOCKED | 16 | 47 s |
+| mrg-077 demo (second merger) | COMPLETED | COMPLETED | 35 | 152 s |
+| failureWorkflow chain (worker crash) | rollback_wave FAILED -> failure_to_event -> poc1_orchestrator -> poc5_self_heal | ESCALATED | 4 | - |
+
+Every human gate was a real Orkes HUMAN task, completed through the Orkes human-task API by `scripts/orkes_e2e.py`
+(decisions recorded with approver identity in `approval_records`). Evidence: `docs/evidence/orkes_e2e_*.json`,
+`docs/evidence/orkes_failure_chain.txt`. Execution counts on Orkes equal the local executor's for every scenario.
+
+Fixes the cluster forced (not visible in local tests):
+
+* Orkes silently drops a task-level `humanTaskDefinition`; it must be `inputParameters.__humanTaskDefinition`.
+* Completing a HUMAN task fails with `Schema tag not present` unless the form's JSON Schema has `$schema`.
+* The human-task API claims a task once; `complete_approval` now skips the claim when it is already claimed.
+
 ## What is implemented, simulated, or needs an Orkes account
 
 | Capability | Status | Evidence |
 |---|---|---|
 | Workflow definitions (12), sub-workflows, SIMPLE workers | Implemented; definitions generated and statically validated; executed end to end by the local executor | `tests/unit/test_workflow_definitions.py`, `tests/end_to_end/*` |
 | FORK_JOIN, FORK_JOIN_DYNAMIC + JOIN, SWITCH (graaljs), DO_WHILE, INLINE, TERMINATE | Implemented; JavaScript evaluated with V8 in the local executor | same |
-| HUMAN tasks (assignment to groups, SLA, user form `merger_approval`) | Implemented in the definitions; completion via the Orkes human-task API in `scripts/conductor_api.py` | **Not executed against Orkes** (no credentials on the build machine). The form template JSON and the `/human/...` API paths must be checked on the cluster. Fallback: `--approval-task WAIT` |
+| HUMAN tasks (assignment to groups, SLA, user form `merger_approval`) | Implemented and **verified on Orkes 5.6.2**: tasks pause, are claimed and completed through `/human/tasks/{id}/claim` and `/update?complete=true` | all Orkes scenario runs. Group assignment (`--assign-groups`) not tested: groups must exist |
 | WAIT tasks (OSS Conductor) | Implemented as a build option | built and validated in tests |
 | HTTP task | Implemented; executed locally against a live bank server | `scripts.start --health-url` run (see README "Verification log") |
-| failureWorkflow | Implemented (`failure_to_event` on 11 workflows) | e2e `test_failure_workflow_turns_a_crash_into_an_event_for_poc1` |
-| Task retries / retry logic | Task definitions carry the YAML retry policy; mirrored by the local executor | e2e `test_transient_failures_are_retried` |
+| failureWorkflow | Implemented (`failure_to_event` on 11 workflows); **verified on Orkes** | e2e test + `docs/evidence/orkes_failure_chain.txt` |
+| Task retries / retry logic | Task definitions carry the YAML retry policy; **verified on Orkes** (retryCount 0 -> 1 -> 2, then optional failure -> POC 5) | e2e test + Orkes `transient` run |
 | correlationId | Merger id on every run, inherited by sub-workflows | all e2e tests |
 | Secrets / environment variables in Orkes | Documented mapping; workers read env | not configured on a cluster |
 | BUSINESS_RULE tasks | Not used (needs hosted sheet); CSV export provided | `backend/rules.py export-csv` |

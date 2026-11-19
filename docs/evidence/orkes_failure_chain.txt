@@ -1,0 +1,7 @@
+Orkes failureWorkflow chain (developer.orkescloud.com, Orkes 5.6.2)
+
+rollback_wave started for a wave that does not exist (worker crash on purpose)
+rollback_wave: FAILED | NoneType object is not subscriptable (after task retries)
+failure_to_event: COMPLETED EVENT_PUBLISHED route=TRIGGER_POC1 handledBy=ESCALATED
+  poc1_orchestrator COMPLETED ESCALATED
+    poc5_self_heal COMPLETED ESCALATED (unknown error, no LLM -> on-call HUMAN task, acknowledged)

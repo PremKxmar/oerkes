@@ -1,0 +1,310 @@
+{
+ "mrg-042:demo": {
+  "scenario": "mrg-042:demo",
+  "workflowId": "st4r706ea4eb-e450-11f1-8cb5-f617bd02df86",
+  "orkes_status": "COMPLETED",
+  "merger_status": "COMPLETED",
+  "expected": "COMPLETED",
+  "ok": true,
+  "seconds": 216.7,
+  "executions": 50,
+  "by_workflow": {
+   "poc1_orchestrator": 1,
+   "poc2_stack_assessment": 1,
+   "poc2_assess_capability": 14,
+   "shared_governance": 1,
+   "poc1_execute_plan": 1,
+   "migrate_integration": 11,
+   "poc5_self_heal": 3,
+   "verify_and_repair": 2,
+   "poc6_reconcile": 3,
+   "poc6_compare_batch": 13
+  },
+  "approvals": [
+   "ARCHITECTURE_REVIEW:APPROVED:alice.architect",
+   "PLAN:APPROVED:prem.owner",
+   "WAVE:APPROVED:carol.cab",
+   "WAVE:APPROVED:carol.cab",
+   "MAPPING:APPROVED:dana.data",
+   "WAVE:APPROVED:carol.cab",
+   "WAVE:APPROVED:carol.cab"
+  ],
+  "heals": [
+   [
+    "CREDENTIAL_EXPIRED",
+    "RECOVERED"
+   ],
+   [
+    "FIELD_FORMAT",
+    "RECOVERED"
+   ],
+   [
+    "MISSING_RECORDS",
+    "RECOVERED"
+   ]
+  ],
+  "recon": [
+   "NEEDS_REPAIR",
+   "MATCHED",
+   "MATCHED"
+  ],
+  "failed_tasks": [],
+  "evidence": [
+   "All waves closed and reconciled",
+   "Bank A acquires Bank B (demo): final status COMPLETED",
+   "26 systems assessed (12 acquirer, 14 acquired); recommendations {'MIGRATE': 5, 'REPLACE': 6, 'KEEP': 3}",
+   "Plan mrg-042-plan-v1: 4 waves, risk HIGH; w1 CLOSED, w2 CLOSED, w3 CLOSED, w4 CLOSED",
+   "Approvals: 7 requested, 7 approved, 0 rejected/timed out",
+   "Self-healing: {'RECOVERED': 3}",
+   "Reconciliation runs: 3 (NEEDS_REPAIR, MATCHED, MATCHED); open discrepancies 0, accepted exceptions 0"
+  ]
+ },
+ "mrg-042:happy": {
+  "scenario": "mrg-042:happy",
+  "workflowId": "st4rfb56b9ad-e450-11f1-a402-26538773a143",
+  "orkes_status": "COMPLETED",
+  "merger_status": "COMPLETED",
+  "expected": "COMPLETED",
+  "ok": true,
+  "seconds": 148.7,
+  "executions": 40,
+  "by_workflow": {
+   "poc1_orchestrator": 1,
+   "poc2_stack_assessment": 1,
+   "poc2_assess_capability": 14,
+   "shared_governance": 1,
+   "poc1_execute_plan": 1,
+   "migrate_integration": 11,
+   "verify_and_repair": 2,
+   "poc6_reconcile": 2,
+   "poc6_compare_batch": 7
+  },
+  "approvals": [
+   "ARCHITECTURE_REVIEW:APPROVED:alice.architect",
+   "PLAN:APPROVED:prem.owner",
+   "WAVE:APPROVED:carol.cab",
+   "WAVE:APPROVED:carol.cab",
+   "WAVE:APPROVED:carol.cab",
+   "WAVE:APPROVED:carol.cab"
+  ],
+  "heals": [],
+  "recon": [
+   "MATCHED",
+   "MATCHED"
+  ],
+  "failed_tasks": [],
+  "evidence": [
+   "All waves closed and reconciled",
+   "Bank A acquires Bank B (demo): final status COMPLETED",
+   "26 systems assessed (12 acquirer, 14 acquired); recommendations {'MIGRATE': 5, 'REPLACE': 6, 'KEEP': 3}",
+   "Plan mrg-042-plan-v1: 4 waves, risk HIGH; w1 CLOSED, w2 CLOSED, w3 CLOSED, w4 CLOSED",
+   "Approvals: 6 requested, 6 approved, 0 rejected/timed out",
+   "Self-healing: none needed",
+   "Reconciliation runs: 2 (MATCHED, MATCHED); open discrepancies 0, accepted exceptions 0"
+  ]
+ },
+ "mrg-042:exceptions": {
+  "scenario": "mrg-042:exceptions",
+  "workflowId": "st4r545d719e-e451-11f1-9994-a23f2a249314",
+  "orkes_status": "COMPLETED",
+  "merger_status": "COMPLETED_WITH_EXCEPTIONS",
+  "expected": "COMPLETED_WITH_EXCEPTIONS",
+  "ok": true,
+  "seconds": 203.1,
+  "executions": 50,
+  "by_workflow": {
+   "poc1_orchestrator": 1,
+   "poc2_stack_assessment": 1,
+   "poc2_assess_capability": 14,
+   "shared_governance": 1,
+   "poc1_execute_plan": 1,
+   "migrate_integration": 11,
+   "poc5_self_heal": 3,
+   "verify_and_repair": 2,
+   "poc6_reconcile": 3,
+   "poc6_compare_batch": 13
+  },
+  "approvals": [
+   "ARCHITECTURE_REVIEW:APPROVED:alice.architect",
+   "PLAN:APPROVED:prem.owner",
+   "WAVE:APPROVED:carol.cab",
+   "WAVE:APPROVED:carol.cab",
+   "MAPPING:APPROVED:dana.data",
+   "WAVE:APPROVED:carol.cab",
+   "WAVE:APPROVED:carol.cab",
+   "EXCEPTIONS:APPROVED:rita.recon",
+   "ROLLBACK:REJECTED:carol.cab"
+  ],
+  "heals": [
+   [
+    "CREDENTIAL_EXPIRED",
+    "RECOVERED"
+   ],
+   [
+    "FIELD_FORMAT",
+    "RECOVERED"
+   ],
+   [
+    "MISSING_RECORDS",
+    "RECOVERED"
+   ]
+  ],
+  "recon": [
+   "NEEDS_REPAIR",
+   "MATCHED",
+   "EXCEPTIONS"
+  ],
+  "failed_tasks": [],
+  "evidence": [
+   "1 reconciliation exceptions accepted by the recon team",
+   "Bank A acquires Bank B (demo): final status COMPLETED_WITH_EXCEPTIONS",
+   "26 systems assessed (12 acquirer, 14 acquired); recommendations {'MIGRATE': 5, 'REPLACE': 6, 'KEEP': 3}",
+   "Plan mrg-042-plan-v1: 4 waves, risk HIGH; w1 CLOSED, w2 CLOSED, w3 CLOSED, w4 CLOSED_WITH_EXCEPTIONS",
+   "Approvals: 9 requested, 8 approved, 1 rejected/timed out",
+   "Self-healing: {'RECOVERED': 3}",
+   "Reconciliation runs: 3 (NEEDS_REPAIR, MATCHED, EXCEPTIONS); open discrepancies 0, accepted exceptions 1"
+  ]
+ },
+ "mrg-042:rollback": {
+  "scenario": "mrg-042:rollback",
+  "workflowId": "st4rcd96960d-e451-11f1-a402-26538773a143",
+  "orkes_status": "COMPLETED",
+  "merger_status": "ROLLED_BACK",
+  "expected": "ROLLED_BACK",
+  "ok": true,
+  "seconds": 120.3,
+  "executions": 29,
+  "by_workflow": {
+   "poc1_orchestrator": 1,
+   "poc2_stack_assessment": 1,
+   "poc2_assess_capability": 14,
+   "shared_governance": 1,
+   "poc1_execute_plan": 1,
+   "migrate_integration": 8,
+   "poc5_self_heal": 2,
+   "rollback_wave": 1
+  },
+  "approvals": [
+   "ARCHITECTURE_REVIEW:APPROVED:alice.architect",
+   "PLAN:APPROVED:prem.owner",
+   "WAVE:APPROVED:carol.cab",
+   "WAVE:APPROVED:carol.cab",
+   "MAPPING:APPROVED:dana.data",
+   "FALLBACK:APPROVED:carol.cab",
+   "ROLLBACK:APPROVED:carol.cab"
+  ],
+  "heals": [
+   [
+    "CREDENTIAL_EXPIRED",
+    "FALLBACK"
+   ],
+   [
+    "FIELD_FORMAT",
+    "RECOVERED"
+   ]
+  ],
+  "recon": [],
+  "failed_tasks": [],
+  "evidence": [
+   "Wave 2: 4 items rolled back (decided by carol.cab)",
+   "Routes restored: 3, integrations offboarded: 1",
+   "Rows removed from bank_a (archived first): {'loans': 0, 'accounts': 90, 'customers': 60, 'transactions': 588}",
+   "Bank A acquires Bank B (demo): final status ROLLED_BACK",
+   "26 systems assessed (12 acquirer, 14 acquired); recommendations {'MIGRATE': 5, 'REPLACE': 6, 'KEEP': 3}",
+   "Plan mrg-042-plan-v1: 4 waves, risk HIGH; w1 CLOSED, w2 ROLLED_BACK, w3 PLANNED, w4 PLANNED",
+   "Approvals: 7 requested, 7 approved, 0 rejected/timed out",
+   "Self-healing: {'FALLBACK': 1, 'RECOVERED': 1}"
+  ]
+ },
+ "mrg-042:transient": {
+  "scenario": "mrg-042:transient",
+  "workflowId": "st4r1578356f-e452-11f1-b66e-465d83d3abdb",
+  "orkes_status": "COMPLETED",
+  "merger_status": "COMPLETED",
+  "expected": "COMPLETED",
+  "ok": true,
+  "seconds": 162.1,
+  "executions": 41,
+  "by_workflow": {
+   "poc1_orchestrator": 1,
+   "poc2_stack_assessment": 1,
+   "poc2_assess_capability": 14,
+   "shared_governance": 1,
+   "poc1_execute_plan": 1,
+   "migrate_integration": 11,
+   "poc5_self_heal": 1,
+   "verify_and_repair": 2,
+   "poc6_reconcile": 2,
+   "poc6_compare_batch": 7
+  },
+  "approvals": [
+   "ARCHITECTURE_REVIEW:APPROVED:alice.architect",
+   "PLAN:APPROVED:prem.owner",
+   "WAVE:APPROVED:carol.cab",
+   "WAVE:APPROVED:carol.cab",
+   "WAVE:APPROVED:carol.cab",
+   "WAVE:APPROVED:carol.cab"
+  ],
+  "heals": [
+   [
+    "TRANSIENT",
+    "RECOVERED"
+   ]
+  ],
+  "recon": [
+   "MATCHED",
+   "MATCHED"
+  ],
+  "failed_tasks": [
+   [
+    "migrate_integration",
+    "step_data",
+    "bank_a SERVICE_UNAVAILABLE: bank_a migrate endpoint temporarily unavailable"
+   ],
+   [
+    "migrate_integration",
+    "step_data",
+    "bank_a SERVICE_UNAVAILABLE: bank_a migrate endpoint temporarily unavailable"
+   ]
+  ],
+  "evidence": [
+   "All waves closed and reconciled",
+   "Bank A acquires Bank B (demo): final status COMPLETED",
+   "26 systems assessed (12 acquirer, 14 acquired); recommendations {'MIGRATE': 5, 'REPLACE': 6, 'KEEP': 3}",
+   "Plan mrg-042-plan-v1: 4 waves, risk HIGH; w1 CLOSED, w2 CLOSED, w3 CLOSED, w4 CLOSED",
+   "Approvals: 6 requested, 6 approved, 0 rejected/timed out",
+   "Self-healing: {'RECOVERED': 1}",
+   "Reconciliation runs: 2 (MATCHED, MATCHED); open discrepancies 0, accepted exceptions 0"
+  ]
+ },
+ "mrg-042:unsafe": {
+  "scenario": "mrg-042:unsafe",
+  "workflowId": "st4r763e7ae8-e452-11f1-8cb5-f617bd02df86",
+  "orkes_status": "COMPLETED",
+  "merger_status": "BLOCKED",
+  "expected": "BLOCKED",
+  "ok": true,
+  "seconds": 46.9,
+  "executions": 16,
+  "by_workflow": {
+   "poc1_orchestrator": 1,
+   "poc2_stack_assessment": 1,
+   "poc2_assess_capability": 14
+  },
+  "approvals": [
+   "ARCHITECTURE_REVIEW:REJECTED:alice.architect"
+  ],
+  "heals": [],
+  "recon": [],
+  "failed_tasks": [],
+  "evidence": [
+   "Architecture review did not approve the plan",
+   "Bank A acquires Bank B (demo): final status BLOCKED",
+   "26 systems assessed (12 acquirer, 14 acquired); recommendations {'MIGRATE': 5, 'REPLACE': 6, 'KEEP': 3}",
+   "Plan mrg-042-plan-v1: 4 waves, risk HIGH; w1 PLANNED, w2 PLANNED, w3 PLANNED, w4 PLANNED",
+   "Approvals: 1 requested, 0 approved, 1 rejected/timed out",
+   "Self-healing: none needed",
+   "Reconciliation runs: 0 (); open discrepancies 0, accepted exceptions 0"
+  ]
+ }
+}
