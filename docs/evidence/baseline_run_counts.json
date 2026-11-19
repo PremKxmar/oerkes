@@ -1,0 +1,58 @@
+{
+ "happy": {
+  "root_status": "COMPLETED",
+  "output_status": "CUTOVER_COMPLETE",
+  "total_workflow_executions": 35,
+  "by_workflow": {
+   "poc1_merger_orchestrator": 1,
+   "poc2_stack_assessment": 1,
+   "poc2_assess_capability": 13,
+   "shared_governance": 1,
+   "poc1_execute_plan": 1,
+   "migrate_component": 13,
+   "verify_and_repair": 1,
+   "poc6_reconcile": 1,
+   "poc6_compare_batch": 3
+  },
+  "repair_loop_iterations": [
+   1
+  ]
+ },
+ "demo": {
+  "root_status": "COMPLETED",
+  "output_status": "CUTOVER_COMPLETE",
+  "total_workflow_executions": 42,
+  "by_workflow": {
+   "poc1_merger_orchestrator": 1,
+   "poc2_stack_assessment": 1,
+   "poc2_assess_capability": 13,
+   "shared_governance": 1,
+   "poc1_execute_plan": 1,
+   "migrate_component": 13,
+   "poc5_self_heal": 3,
+   "verify_and_repair": 1,
+   "poc6_reconcile": 2,
+   "poc6_compare_batch": 6
+  },
+  "repair_loop_iterations": [
+   2
+  ]
+ },
+ "rollback": {
+  "root_status": "COMPLETED",
+  "output_status": "CUTOVER_INCOMPLETE",
+  "total_workflow_executions": 30,
+  "by_workflow": {
+   "poc1_merger_orchestrator": 1,
+   "poc2_stack_assessment": 1,
+   "poc2_assess_capability": 13,
+   "shared_governance": 1,
+   "poc1_execute_plan": 1,
+   "migrate_component": 9,
+   "poc5_self_heal": 2,
+   "rollback_wave": 1,
+   "failure_to_event": 1
+  },
+  "repair_loop_iterations": []
+ }
+}

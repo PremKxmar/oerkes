@@ -331,13 +331,19 @@ def modern_data(bank_id: str) -> dict[str, list[dict]]:
     return {"customers": customers, "accounts": accounts, "loans": loans, "transactions": txns}
 
 
-def seed_bank(database_url: str, bank_id: str, *, recreate: bool = True) -> dict[str, int]:
-    """Create the schema (dropping old tables when recreate=True) and load the profile."""
+def seed_bank(database_url: str, bank_id: str, *, recreate: bool = False) -> dict[str, int]:
+    """Load the profile. Tables are kept (they belong to Alembic); every row is
+    replaced. Missing tables are created only as a fallback for ad-hoc
+    databases; recreate=True drops and recreates them (tests)."""
     p = PROFILES[bank_id]
     engine = engine_for(database_url)
     if recreate:
         m.drop_schema(engine, p["family"])
     m.create_schema(engine, p["family"])
+    with session_scope(database_url) as s:
+        for md in reversed(m.metadatas(p["family"])):
+            for table in reversed(md.sorted_tables):
+                s.execute(table.delete())
     apps, tech, integrations, deps, routes = _inventory_rows(bank_id)
     counts: dict[str, int] = {}
     with session_scope(database_url) as s:

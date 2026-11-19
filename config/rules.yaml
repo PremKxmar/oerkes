@@ -77,6 +77,13 @@ assessment_rules:
     approvals: [architecture-review]
     risk_floor: MEDIUM
 
+  - id: R-016
+    name: A capability inferred by the LLM is provisional until an architect confirms it
+    when: {all: [{fact: side, eq: acquired}, {fact: capability_inferred, eq: true}]}
+    approvals: [architecture-review]
+    flags: [CAPABILITY_UNCONFIRMED]
+    risk_floor: MEDIUM
+
   - id: R-020
     name: Stateless platform with a compatible acquirer equivalent is replaced
     when:

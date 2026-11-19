@@ -147,7 +147,7 @@ def _build(cfg: MergerConfig, ctx: dict, llm: LLMClient | None):
         system = ctx["systems"][sid]
         full = system_facts(system, ctx)
         facts = {k: full[k] for k in ("system_id", "side", "name", "type", "capability", "capability_known", "capability_source",
-                                      "criticality", "is_core", "stateless", "regulatory_tags", "regulatory_hold",
+                                      "capability_inferred", "criticality", "is_core", "stateless", "regulatory_tags", "regulatory_hold",
                                       "missing_metadata", "record_count", "end_of_support_components")}
         facts.update(tool(st, "get_dependencies", {"system_id": sid}, lambda: {
             k: full[k] for k in ("dependencies", "dependency_count", "dependents_count", "core_linked", "unresolved_dependencies")}))

@@ -1,0 +1,93 @@
+# Field and code mappings from Bank D (legacy schema) to Bank C (modern schema).
+# Same structure as bank_b_to_bank_a.yaml; the values differ because Bank D
+# writes dates as MM/DD/YYYY and uses its own product and segment codes.
+
+source_bank: bank_d
+target_bank: bank_c
+source_system_tag: bank_d
+
+inventory_entity_codes: {CLIENT: customers, DEPACCT: accounts, TXN: transactions, LOAN: loans}
+
+code_tables:
+  segment:        {R: RETAIL, C: COMMERCIAL}
+  kyc:            {Y: VERIFIED, N: PENDING}
+  account_type:   {DDA: CHECKING, SAV: SAVINGS, CD: CERTIFICATE}
+  account_status: {A: ACTIVE, D: DORMANT, C: CLOSED}
+  currency:       {USD: USD, CAD: CAD}
+  dr_cr:          {D: DEBIT, C: CREDIT}
+  channel:        {ATM: ATM, WEB: ONLINE, BRN: BRANCH, ACH: ACH, BPY: BILL_PAY, CRD: CARD}
+  loan_product:   {MTG: MORTGAGE, CON: CONSUMER}
+  loan_status:    {CUR: CURRENT, DLQ: DELINQUENT, PO: PAID_OFF}
+
+entities:
+  customers:
+    source_resource: clients
+    source_key: client_ref
+    target_key: customer_id
+    target_key_template: "D-{key}"
+    fields:
+      - {target: first_name,    source: full_name,   transform: split_name_first, required: true}
+      - {target: last_name,     source: full_name,   transform: split_name_last,  required: true}
+      - {target: date_of_birth, source: dob,         transform: date_format, params: {from: "%m/%d/%Y"}, required: true, activation: requires_approval}
+      - {target: email,         source: email_addr,  transform: lower_strip}
+      - {target: segment,       source: cust_seg_cd, transform: code, params: {table: segment}, required: true}
+      - {target: kyc_status,    source: kyc_flag,    transform: code, params: {table: kyc}, required: true}
+    compare_fields: [first_name, last_name, date_of_birth, email, segment, kyc_status]
+
+  accounts:
+    source_resource: deposit-accounts
+    source_key: acct_no
+    target_key: account_id
+    target_key_template: "D-{key}"
+    fields:
+      - {target: customer_id,  source: client_ref,       transform: template, params: {template: "D-{value}"}, required: true}
+      - {target: product_type, source: acct_type_cd,     transform: code, params: {table: account_type}, required: true}
+      - {target: currency,     source: ccy_cd,           transform: code, params: {table: currency}, required: true}
+      - {target: balance,      source: ledger_bal_cents, transform: cents_to_decimal, required: true}
+      - {target: status,       source: acct_stat_cd,     transform: code, params: {table: account_status}, required: true}
+      - {target: opened_on,    source: open_dt,          transform: date_format, params: {from: "%Y%m%d"}, required: true}
+    compare_fields: [customer_id, product_type, currency, status, opened_on]
+    amount_fields: [balance]
+    total_field: balance
+
+  balances:
+    alias_of: accounts
+    compare_fields: []
+    amount_fields: [balance]
+    total_field: balance
+
+  transactions:
+    source_resource: txn-journal
+    source_key: jrnl_id
+    target_key: transaction_id
+    target_key_template: "D-{key}"
+    fields:
+      - {target: account_id,  source: acct_no,    transform: template, params: {template: "D-{value}"}, required: true}
+      - {target: posted_at,   source: txn_ts,     transform: datetime_format, params: {from: "%Y%m%d%H%M%S"}, required: true}
+      - {target: amount,      source: [amt_cents, dr_cr_ind], transform: signed_cents, required: true}
+      - {target: currency,    source: ccy_cd,     transform: code, params: {table: currency}, required: true}
+      - {target: txn_type,    source: dr_cr_ind,  transform: code, params: {table: dr_cr}, required: true}
+      - {target: channel,     source: chan_cd,    transform: code, params: {table: channel}, required: true}
+      - {target: description, source: narrative,  transform: strip}
+    compare_fields: [account_id, posted_at, currency, txn_type, channel, description]
+    amount_fields: [amount]
+    total_field: amount
+
+  loans:
+    source_resource: loan-book
+    source_key: loan_no
+    target_key: loan_id
+    target_key_template: "D-{key}"
+    fields:
+      - {target: customer_id,   source: client_ref,        transform: template, params: {template: "D-{value}"}, required: true}
+      - {target: product_code,  source: prod_cd,           transform: code, params: {table: loan_product}, required: true}
+      - {target: principal,     source: orig_amt_cents,    transform: cents_to_decimal, required: true}
+      - {target: outstanding,   source: outstanding_cents, transform: cents_to_decimal, required: true}
+      - {target: interest_rate, source: int_rate_bps,      transform: bps_to_rate, required: true}
+      - {target: status,        source: loan_stat_cd,      transform: code, params: {table: loan_status}, required: true}
+      - {target: originated_on, source: orig_dt,           transform: date_format, params: {from: "%Y%m%d"}, required: true}
+    compare_fields: [customer_id, product_code, interest_rate, status, originated_on]
+    amount_fields: [principal, outstanding]
+    total_field: outstanding
+
+entity_order: [customers, accounts, transactions, loans]

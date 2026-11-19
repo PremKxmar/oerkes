@@ -65,6 +65,9 @@ def system_facts(system: dict, ctx: dict) -> dict:
             unresolved.append({"system_id": d["system_id"], "why": "not in the inventory"})
         elif d.get("critical") and not (target.get("capability") and target["capability"] in taxonomy):
             unresolved.append({"system_id": d["system_id"], "why": "dependency has no known business capability"})
+        elif d.get("critical") and target.get("capability_source") == "llm":
+            # An LLM-inferred tag is provisional until a person confirms it (found by the agent evaluation).
+            unresolved.append({"system_id": d["system_id"], "why": "dependency's capability was only inferred by the LLM"})
 
     missing_meta = [f for f in cfg.inventory.required_metadata if not system.get(f)]
     stateless = bool(cap and taxonomy.get(cap) and taxonomy[cap].stateless)
@@ -76,6 +79,7 @@ def system_facts(system: dict, ctx: dict) -> dict:
         "capability": cap,
         "capability_known": bool(cap and cap in taxonomy),
         "capability_source": system.get("capability_source", "inventory"),
+        "capability_inferred": system.get("capability_source") == "llm",
         "criticality": system.get("criticality", "low"),
         "is_core": bool(system.get("is_core")),
         "stateless": stateless,

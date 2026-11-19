@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def load_env(path=ROOT / ".env"):
-    if not path.exists():
+    if not path.exists() or os.getenv("MERGER_IGNORE_DOTENV") == "1":   # tests never read the developer's .env
         return
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
