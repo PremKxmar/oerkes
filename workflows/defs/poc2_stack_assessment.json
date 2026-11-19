@@ -1,6 +1,6 @@
 {
   "name": "poc2_stack_assessment",
-  "description": "POC 2: read both banks' inventories, assess every capability in parallel, and build a wave plan.",
+  "description": "POC 2: fetch both inventories (bank APIs), normalise, map dependencies, tag capabilities (keywords, then LLM), assess every overlap group in parallel, build dependency-aware waves, architecture review (HUMAN) when items are core-linked or low-confidence, publish the plan.",
   "version": 1,
   "schemaVersion": 2,
   "ownerEmail": "orkes-poc@example.com",
@@ -12,13 +12,76 @@
   ],
   "tasks": [
     {
-      "name": "poc2_fetch_inventories",
-      "taskReferenceName": "fetch_inventories",
+      "name": "fetch",
+      "taskReferenceName": "fetch",
+      "type": "FORK_JOIN",
+      "forkTasks": [
+        [
+          {
+            "name": "poc2_fetch_inventory",
+            "taskReferenceName": "fetch_acquirer",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "bankId": "${workflow.input.payload.acquirer}"
+            }
+          }
+        ],
+        [
+          {
+            "name": "poc2_fetch_inventory",
+            "taskReferenceName": "fetch_acquired",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "bankId": "${workflow.input.payload.acquired}"
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "name": "fetch_join",
+      "taskReferenceName": "fetch_join",
+      "type": "JOIN",
+      "joinOn": [
+        "fetch_acquirer",
+        "fetch_acquired"
+      ]
+    },
+    {
+      "name": "poc2_normalize_inventory",
+      "taskReferenceName": "normalize",
       "type": "SIMPLE",
       "inputParameters": {
         "correlationId": "${workflow.input.correlationId}",
-        "acquirer": "${workflow.input.payload.acquirer}",
-        "acquired": "${workflow.input.payload.acquired}"
+        "inventories": "${fetch_join.output}"
+      }
+    },
+    {
+      "name": "poc2_map_dependencies",
+      "taskReferenceName": "dependencies",
+      "type": "SIMPLE",
+      "inputParameters": {
+        "correlationId": "${workflow.input.correlationId}",
+        "systems": "${normalize.output.systems}"
+      }
+    },
+    {
+      "name": "poc2_tag_capabilities",
+      "taskReferenceName": "tag",
+      "type": "SIMPLE",
+      "inputParameters": {
+        "correlationId": "${workflow.input.correlationId}",
+        "systems": "${normalize.output.systems}"
+      }
+    },
+    {
+      "name": "poc2_build_overlap_groups",
+      "taskReferenceName": "groups",
+      "type": "SIMPLE",
+      "inputParameters": {
+        "correlationId": "${workflow.input.correlationId}"
       }
     },
     {
@@ -27,10 +90,10 @@
       "type": "INLINE",
       "inputParameters": {
         "evaluatorType": "graaljs",
-        "expression": "(function(){ var list = $.capabilities; var tasks = []; var inputs = {}; for (var i = 0; i < list.length; i++) { var x = list[i]; var r = 'assess_' + x.capability; tasks.push({name: 'poc2_assess_capability', taskReferenceName: r, type: 'SUB_WORKFLOW', optional: true, subWorkflowParam: {name: 'poc2_assess_capability', version: 1}}); inputs[r] = {eventType: 'CAPABILITY_ASSESSMENT', correlationId: $.correlationId, context: $.context, payload: x}; } return {tasks: tasks, inputs: inputs, count: list.length}; })()",
+        "expression": "(function(){ var list = $.groups || []; var tasks = []; var inputs = {}; for (var i = 0; i < list.length; i++) { var x = list[i]; var r = 'assess_' + String(x.group_id).replace(/[^A-Za-z0-9_]/g, '_'); tasks.push({name: 'poc2_assess_capability', taskReferenceName: r, type: 'SUB_WORKFLOW', optional: true, subWorkflowParam: {name: 'poc2_assess_capability', version: 1}}); inputs[r] = {eventType: 'CAPABILITY_ASSESSMENT', correlationId: $.correlationId, context: $.context || {}, payload: {group: x}}; } return {tasks: tasks, inputs: inputs, count: list.length}; })()",
         "correlationId": "${workflow.input.correlationId}",
         "context": "${workflow.input.context}",
-        "capabilities": "${fetch_inventories.output.capabilities}"
+        "groups": "${groups.output.groups}"
       }
     },
     {
@@ -51,25 +114,117 @@
       "joinOn": []
     },
     {
-      "name": "poc2_build_wave_plan",
-      "taskReferenceName": "build_wave_plan",
+      "name": "poc2_build_waves",
+      "taskReferenceName": "build_waves",
       "type": "SIMPLE",
       "inputParameters": {
         "correlationId": "${workflow.input.correlationId}",
-        "acquirer": "${workflow.input.payload.acquirer}",
-        "acquired": "${workflow.input.payload.acquired}",
-        "assessments": "${assess_fork_join.output}"
+        "assessed": "${assess_fork_join.output}"
+      }
+    },
+    {
+      "name": "review_needed",
+      "taskReferenceName": "review_needed",
+      "type": "SWITCH",
+      "evaluatorType": "graaljs",
+      "expression": "(function(){ return $.r ? 'review' : 'skip'; })()",
+      "inputParameters": {
+        "r": "${build_waves.output.needsReview}"
+      },
+      "decisionCases": {
+        "review": [
+          {
+            "name": "governance_open_approval",
+            "taskReferenceName": "architecture_review_open",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "subjectType": "ARCHITECTURE_REVIEW",
+              "subjectId": "${build_waves.output.planId}",
+              "group": "architecture-review",
+              "title": "Architecture review of core-linked and low-confidence items: approve, edit or reject",
+              "details": {
+                "planId": "${build_waves.output.planId}",
+                "items": "${build_waves.output.reviewItems}",
+                "waves": "${build_waves.output.summary}",
+                "retained": "${build_waves.output.retained}"
+              },
+              "taskRef": "architecture_review_human",
+              "workflowName": "poc2_stack_assessment"
+            }
+          },
+          {
+            "name": "architecture_review_human",
+            "taskReferenceName": "architecture_review_human",
+            "type": "HUMAN",
+            "inputParameters": {
+              "approvalId": "${architecture_review_open.output.approvalId}",
+              "approvalGroup": "${architecture_review_open.output.group}",
+              "assignees": "${architecture_review_open.output.assignees}",
+              "title": "Architecture review of core-linked and low-confidence items: approve, edit or reject",
+              "details": {
+                "planId": "${build_waves.output.planId}",
+                "items": "${build_waves.output.reviewItems}",
+                "waves": "${build_waves.output.summary}",
+                "retained": "${build_waves.output.retained}"
+              },
+              "escalationChain": "${architecture_review_open.output.escalationChain}",
+              "dueAt": "${architecture_review_open.output.dueAt}"
+            },
+            "humanTaskDefinition": {
+              "assignmentCompletionStrategy": "LEAVE_OPEN",
+              "assignments": [
+                {
+                  "assignee": {
+                    "user": "${architecture_review_open.output.group}",
+                    "userType": "CONDUCTOR_GROUP"
+                  },
+                  "slaMinutes": 1440
+                }
+              ],
+              "userFormTemplate": {
+                "name": "merger_approval",
+                "version": 1
+              },
+              "taskTriggers": []
+            }
+          },
+          {
+            "name": "governance_record_decision",
+            "taskReferenceName": "architecture_review_record",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "approvalId": "${architecture_review_open.output.approvalId}",
+              "human": "${architecture_review_human.output}"
+            }
+          }
+        ]
+      },
+      "defaultCase": []
+    },
+    {
+      "name": "poc2_publish_plan",
+      "taskReferenceName": "publish",
+      "type": "SIMPLE",
+      "inputParameters": {
+        "correlationId": "${workflow.input.correlationId}",
+        "planId": "${build_waves.output.planId}",
+        "needsReview": "${build_waves.output.needsReview}",
+        "review": "${architecture_review_record.output}"
       }
     }
   ],
   "outputParameters": {
-    "status": "${build_wave_plan.output.status}",
-    "recommendedAction": "${build_wave_plan.output.recommendedAction}",
-    "risk": "${build_wave_plan.output.risk}",
-    "evidence": "${build_wave_plan.output.evidence}",
-    "correlationId": "${build_wave_plan.output.correlationId}"
+    "status": "${publish.output.status}",
+    "recommendedAction": "${publish.output.recommendedAction}",
+    "risk": "${publish.output.risk}",
+    "evidence": "${publish.output.evidence}",
+    "correlationId": "${publish.output.correlationId}"
   },
   "restartable": true,
   "timeoutPolicy": "ALERT_ONLY",
-  "timeoutSeconds": 0
+  "timeoutSeconds": 0,
+  "variables": {},
+  "failureWorkflow": "failure_to_event"
 }

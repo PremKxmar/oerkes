@@ -1,0 +1,156 @@
+{
+  "name": "migrate_integration",
+  "description": "Adapter: migrate one plan item. Validate (approved wave, idempotency), check both banks, then by kind: DATA (paged, mapped, idempotent ingest), INTEGRATION (onboard + repoint), PLATFORM (repoint + retire). Returns MIGRATED or FAILED with the error for POC 5.",
+  "version": 1,
+  "schemaVersion": 2,
+  "ownerEmail": "orkes-poc@example.com",
+  "inputParameters": [
+    "eventType",
+    "correlationId",
+    "context",
+    "payload"
+  ],
+  "tasks": [
+    {
+      "name": "migrate_validate",
+      "taskReferenceName": "validate",
+      "type": "SIMPLE",
+      "inputParameters": {
+        "correlationId": "${workflow.input.correlationId}",
+        "waveId": "${workflow.input.payload.waveId}",
+        "itemId": "${workflow.input.payload.itemId}",
+        "sourceBank": "${workflow.input.payload.sourceBank}",
+        "targetBank": "${workflow.input.payload.targetBank}"
+      }
+    },
+    {
+      "name": "validation",
+      "taskReferenceName": "validation",
+      "type": "SWITCH",
+      "evaluatorType": "graaljs",
+      "expression": "(function(){ if ($.v.alreadyDone) return 'skip'; if (!$.v.valid) return 'invalid'; return 'run'; })()",
+      "inputParameters": {
+        "v": "${validate.output}"
+      },
+      "decisionCases": {
+        "run": [
+          {
+            "name": "migrate_check_target",
+            "taskReferenceName": "check_target",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "itemId": "${workflow.input.payload.itemId}",
+              "sourceBank": "${workflow.input.payload.sourceBank}",
+              "targetBank": "${workflow.input.payload.targetBank}"
+            }
+          },
+          {
+            "name": "available",
+            "taskReferenceName": "available",
+            "type": "SWITCH",
+            "evaluatorType": "graaljs",
+            "expression": "(function(){ return $.a ? 'go' : 'down'; })()",
+            "inputParameters": {
+              "a": "${check_target.output.available}"
+            },
+            "decisionCases": {
+              "go": [
+                {
+                  "name": "by_kind",
+                  "taskReferenceName": "by_kind",
+                  "type": "SWITCH",
+                  "evaluatorType": "graaljs",
+                  "expression": "(function(){ return $.k; })()",
+                  "inputParameters": {
+                    "k": "${validate.output.kind}"
+                  },
+                  "decisionCases": {
+                    "DATA": [
+                      {
+                        "name": "adapter_migrate_records",
+                        "taskReferenceName": "step_data",
+                        "type": "SIMPLE",
+                        "inputParameters": {
+                          "correlationId": "${workflow.input.correlationId}",
+                          "itemId": "${workflow.input.payload.itemId}",
+                          "sourceBank": "${workflow.input.payload.sourceBank}",
+                          "targetBank": "${workflow.input.payload.targetBank}"
+                        },
+                        "optional": true
+                      }
+                    ],
+                    "INTEGRATION": [
+                      {
+                        "name": "adapter_cutover_integration",
+                        "taskReferenceName": "step_integration",
+                        "type": "SIMPLE",
+                        "inputParameters": {
+                          "correlationId": "${workflow.input.correlationId}",
+                          "itemId": "${workflow.input.payload.itemId}",
+                          "sourceBank": "${workflow.input.payload.sourceBank}",
+                          "targetBank": "${workflow.input.payload.targetBank}"
+                        },
+                        "optional": true
+                      }
+                    ],
+                    "PLATFORM": [
+                      {
+                        "name": "adapter_replace_system",
+                        "taskReferenceName": "step_platform",
+                        "type": "SIMPLE",
+                        "inputParameters": {
+                          "correlationId": "${workflow.input.correlationId}",
+                          "itemId": "${workflow.input.payload.itemId}",
+                          "sourceBank": "${workflow.input.payload.sourceBank}",
+                          "targetBank": "${workflow.input.payload.targetBank}"
+                        },
+                        "optional": true
+                      }
+                    ]
+                  },
+                  "defaultCase": []
+                }
+              ]
+            },
+            "defaultCase": []
+          }
+        ]
+      },
+      "defaultCase": []
+    },
+    {
+      "name": "migrate_record_status",
+      "taskReferenceName": "record",
+      "type": "SIMPLE",
+      "inputParameters": {
+        "correlationId": "${workflow.input.correlationId}",
+        "itemId": "${workflow.input.payload.itemId}",
+        "validation": "${validate.output}",
+        "availability": "${check_target.output}",
+        "steps": {
+          "data": "${step_data.output}",
+          "integration": "${step_integration.output}",
+          "platform": "${step_platform.output}"
+        },
+        "stepStatuses": {
+          "data": "${step_data.reasonForIncompletion}",
+          "integration": "${step_integration.reasonForIncompletion}",
+          "platform": "${step_platform.reasonForIncompletion}"
+        }
+      }
+    }
+  ],
+  "outputParameters": {
+    "status": "${record.output.status}",
+    "recommendedAction": "${record.output.recommendedAction}",
+    "risk": "${record.output.risk}",
+    "evidence": "${record.output.evidence}",
+    "correlationId": "${record.output.correlationId}"
+  },
+  "restartable": true,
+  "timeoutPolicy": "ALERT_ONLY",
+  "timeoutSeconds": 0,
+  "variables": {},
+  "failureWorkflow": "failure_to_event"
+}

@@ -1,8 +1,11 @@
-"""Start every worker:  python -m workers.main
+"""Start every worker against Orkes (or any Conductor server):
 
-Reads CONDUCTOR_SERVER_URL, CONDUCTOR_AUTH_KEY and CONDUCTOR_AUTH_SECRET
-from the environment (or .env). Without the auth variables it talks to a
-local Conductor with no login.
+    python -m workers.main
+
+Workers poll the server over outbound HTTPS, so they (and the mock banks they
+call) can run on a laptop or inside the bank network: Orkes Cloud never needs
+to reach them. Reads CONDUCTOR_SERVER_URL, CONDUCTOR_AUTH_KEY and
+CONDUCTOR_AUTH_SECRET from the environment (or .env).
 """
 import logging
 import os
@@ -17,7 +20,9 @@ os.environ.setdefault("CONDUCTOR_WORKER_ISOLATION", "thread")
 from conductor.client.automator.task_handler import TaskHandler  # noqa: E402
 from conductor.client.configuration.configuration import Configuration  # noqa: E402
 
-MODULES = ["workers.poc1", "workers.poc2", "workers.poc5", "workers.poc6", "workers.migrate", "workers.governance"]
+from orchestration.runtime import WORKER_MODULES  # noqa: E402
+
+MODULES = WORKER_MODULES
 
 
 def main():

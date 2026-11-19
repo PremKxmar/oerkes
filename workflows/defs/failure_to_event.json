@@ -1,6 +1,6 @@
 {
   "name": "failure_to_event",
-  "description": "Runs when a merger workflow fails and publishes a WORKFLOW_FAILED event.",
+  "description": "Adapter (failureWorkflow): normalise a failed run into a standard event, de-duplicate it, and hand it to poc1_orchestrator (which routes it to POC 5) or to a person.",
   "version": 1,
   "schemaVersion": 2,
   "ownerEmail": "orkes-poc@example.com",
@@ -13,27 +13,132 @@
   ],
   "tasks": [
     {
-      "name": "shared_publish_failure",
-      "taskReferenceName": "publish",
+      "name": "failure_normalize",
+      "taskReferenceName": "normalize",
       "type": "SIMPLE",
       "inputParameters": {
+        "correlationId": "${workflow.correlationId}",
         "workflowId": "${workflow.input.workflowId}",
         "reason": "${workflow.input.reason}",
         "failureStatus": "${workflow.input.failureStatus}",
         "failureTaskId": "${workflow.input.failureTaskId}",
-        "failedWorkflow": "${workflow.input.failedWorkflow}",
-        "correlationId": "${workflow.correlationId}"
+        "failedWorkflow": "${workflow.input.failedWorkflow}"
+      }
+    },
+    {
+      "name": "route_event",
+      "taskReferenceName": "route_event",
+      "type": "SWITCH",
+      "evaluatorType": "graaljs",
+      "expression": "(function(){ return $.r; })()",
+      "inputParameters": {
+        "r": "${normalize.output.route}"
+      },
+      "decisionCases": {
+        "TRIGGER_POC1": [
+          {
+            "name": "poc1_orchestrator",
+            "taskReferenceName": "poc1",
+            "type": "SUB_WORKFLOW",
+            "subWorkflowParam": {
+              "name": "poc1_orchestrator",
+              "version": 1
+            },
+            "inputParameters": {
+              "eventType": "INTEGRATION_FAILURE",
+              "correlationId": "${workflow.correlationId}",
+              "context": {
+                "eventId": "${normalize.output.eventKey}"
+              },
+              "payload": {
+                "incident": "${normalize.output.incident}"
+              }
+            }
+          }
+        ],
+        "HUMAN": [
+          {
+            "name": "governance_open_approval",
+            "taskReferenceName": "oncall_ack_open",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.correlationId}",
+              "subjectType": "ESCALATION",
+              "subjectId": "${normalize.output.eventKey}",
+              "group": "on-call-integration",
+              "title": "A merger workflow failed and must not re-trigger itself: investigate",
+              "details": "${normalize.output}",
+              "taskRef": "oncall_ack_human",
+              "workflowName": "failure_to_event"
+            }
+          },
+          {
+            "name": "oncall_ack_human",
+            "taskReferenceName": "oncall_ack_human",
+            "type": "HUMAN",
+            "inputParameters": {
+              "approvalId": "${oncall_ack_open.output.approvalId}",
+              "approvalGroup": "${oncall_ack_open.output.group}",
+              "assignees": "${oncall_ack_open.output.assignees}",
+              "title": "A merger workflow failed and must not re-trigger itself: investigate",
+              "details": "${normalize.output}",
+              "escalationChain": "${oncall_ack_open.output.escalationChain}",
+              "dueAt": "${oncall_ack_open.output.dueAt}",
+              "correlationId": "${workflow.correlationId}"
+            },
+            "humanTaskDefinition": {
+              "assignmentCompletionStrategy": "LEAVE_OPEN",
+              "assignments": [
+                {
+                  "assignee": {
+                    "user": "${oncall_ack_open.output.group}",
+                    "userType": "CONDUCTOR_GROUP"
+                  },
+                  "slaMinutes": 1440
+                }
+              ],
+              "userFormTemplate": {
+                "name": "merger_approval",
+                "version": 1
+              },
+              "taskTriggers": []
+            }
+          },
+          {
+            "name": "governance_record_decision",
+            "taskReferenceName": "oncall_ack_record",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.correlationId}",
+              "approvalId": "${oncall_ack_open.output.approvalId}",
+              "human": "${oncall_ack_human.output}"
+            }
+          }
+        ]
+      },
+      "defaultCase": []
+    },
+    {
+      "name": "failure_outcome",
+      "taskReferenceName": "outcome",
+      "type": "SIMPLE",
+      "inputParameters": {
+        "correlationId": "${workflow.correlationId}",
+        "event": "${normalize.output}",
+        "poc1": "${poc1.output}",
+        "person": "${oncall_ack_record.output}"
       }
     }
   ],
   "outputParameters": {
-    "status": "${publish.output.status}",
-    "recommendedAction": "${publish.output.recommendedAction}",
-    "risk": "${publish.output.risk}",
-    "evidence": "${publish.output.evidence}",
-    "correlationId": "${publish.output.correlationId}"
+    "status": "${outcome.output.status}",
+    "recommendedAction": "${outcome.output.recommendedAction}",
+    "risk": "${outcome.output.risk}",
+    "evidence": "${outcome.output.evidence}",
+    "correlationId": "${outcome.output.correlationId}"
   },
   "restartable": true,
   "timeoutPolicy": "ALERT_ONLY",
-  "timeoutSeconds": 0
+  "timeoutSeconds": 0,
+  "variables": {}
 }

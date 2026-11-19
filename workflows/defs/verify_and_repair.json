@@ -1,6 +1,6 @@
 {
   "name": "verify_and_repair",
-  "description": "Check a wave with POC 6, repair with POC 5, re-check. Stops after maxRepairRounds and asks a person.",
+  "description": "Reconcile with POC 6; while it returns NEEDS_REPAIR, repair with POC 5 and re-check, at most reconciliation.max_repair_rounds repairs. Returns MATCHED or EXCEPTIONS.",
   "version": 1,
   "schemaVersion": 2,
   "ownerEmail": "orkes-poc@example.com",
@@ -12,13 +12,21 @@
   ],
   "tasks": [
     {
+      "name": "verify_load_policy",
+      "taskReferenceName": "policy",
+      "type": "SIMPLE",
+      "inputParameters": {
+        "correlationId": "${workflow.input.correlationId}"
+      }
+    },
+    {
       "name": "repair_loop",
       "taskReferenceName": "repair_loop",
       "type": "DO_WHILE",
       "evaluatorType": "graaljs",
-      "loopCondition": "(function(){ return $.reconcile.status === 'NEEDS_REPAIR' && $.repair_loop.iteration <= $.context.maxRepairRounds; })()",
+      "loopCondition": "(function(){ return $.reconcile.status === 'NEEDS_REPAIR' && $.repair_loop.iteration <= $.max; })()",
       "inputParameters": {
-        "context": "${workflow.input.context}"
+        "max": "${policy.output.maxRepairRounds}"
       },
       "loopOver": [
         {
@@ -37,7 +45,7 @@
               "entities": "${workflow.input.payload.entities}",
               "sourceBank": "${workflow.input.payload.sourceBank}",
               "targetBank": "${workflow.input.payload.targetBank}",
-              "waveId": "${workflow.input.payload.waveId}"
+              "waveNumber": "${workflow.input.payload.waveNumber}"
             }
           }
         },
@@ -46,11 +54,11 @@
           "taskReferenceName": "needs_repair",
           "type": "SWITCH",
           "evaluatorType": "graaljs",
-          "expression": "(function(){ return ($.status === 'NEEDS_REPAIR' && $.round <= $.context.maxRepairRounds) ? 'repair' : 'done'; })()",
+          "expression": "(function(){ return ($.status === 'NEEDS_REPAIR' && $.round <= $.max) ? 'repair' : 'done'; })()",
           "inputParameters": {
             "status": "${reconcile.output.status}",
             "round": "${repair_loop.output.iteration}",
-            "context": "${workflow.input.context}"
+            "max": "${policy.output.maxRepairRounds}"
           },
           "decisionCases": {
             "repair": [
@@ -68,15 +76,17 @@
                   "context": "${workflow.input.context}",
                   "payload": {
                     "incident": {
-                      "componentId": "records",
+                      "itemId": null,
+                      "systemId": "reconciliation",
                       "errorCode": "MISSING_RECORDS",
-                      "message": "Records missing after migration",
+                      "httpStatus": null,
+                      "message": "Records missing in the target after migration",
                       "details": {
                         "repairs": "${reconcile.output.recommendedAction.repairs}"
                       },
                       "sourceBank": "${workflow.input.payload.sourceBank}",
                       "targetBank": "${workflow.input.payload.targetBank}",
-                      "wave": "${workflow.input.payload.waveId}"
+                      "cutover": false
                     }
                   }
                 }
@@ -88,68 +98,16 @@
       ]
     },
     {
-      "name": "still_broken",
-      "taskReferenceName": "still_broken",
-      "type": "SWITCH",
-      "evaluatorType": "graaljs",
-      "expression": "(function(){ return $.status === 'RECONCILED' ? 'ok' : 'review'; })()",
-      "inputParameters": {
-        "status": "${reconcile.output.status}"
-      },
-      "decisionCases": {
-        "review": [
-          {
-            "name": "manual_review_gate",
-            "taskReferenceName": "manual_review_gate",
-            "type": "SWITCH",
-            "evaluatorType": "graaljs",
-            "expression": "(function(){ return ($.context.autoApprove === true) ? 'auto' : 'manual'; })()",
-            "inputParameters": {
-              "context": "${workflow.input.context}",
-              "status": "${reconcile.output.status}"
-            },
-            "decisionCases": {
-              "manual": [
-                {
-                  "name": "manual_review_wait",
-                  "taskReferenceName": "manual_review_wait",
-                  "type": "WAIT",
-                  "inputParameters": {
-                    "approvalTitle": "Reconciliation still failing after automatic repairs. Accept the wave?",
-                    "details": "${reconcile.output.evidence}"
-                  }
-                }
-              ]
-            },
-            "defaultCase": []
-          },
-          {
-            "name": "manual_review",
-            "taskReferenceName": "manual_review",
-            "type": "INLINE",
-            "inputParameters": {
-              "evaluatorType": "graaljs",
-              "expression": "(function(){ \n        if ($.context.autoApprove === true) return {approved: false, by: 'auto', comment: ''};\n        var w = $.wait || {};\n        return {approved: w.approved === true, by: w.by || 'unknown', comment: w.comment || ''}; })()",
-              "context": "${workflow.input.context}",
-              "wait": "${manual_review_wait.output}",
-              "status": "${reconcile.output.status}"
-            }
-          }
-        ]
-      },
-      "defaultCase": []
-    },
-    {
       "name": "verdict",
       "taskReferenceName": "verdict",
       "type": "INLINE",
       "inputParameters": {
         "evaluatorType": "graaljs",
-        "expression": "(function(){ var trail = [];\n          for (var n = 1; n <= $.loop.iteration; n++) {\n            var r = $.loop['' + n] || {}; var c = r.reconcile || {};\n            var found = (c.evidence || []).filter(function(e){ return e.indexOf('missing') >= 0 || e.indexOf('differ') >= 0; });\n            trail.push('Check ' + n + ': ' + c.status + (found.length ? ' (' + found.join('; ') + ')' : ''));\n            if (r.repair) trail.push('Repair ' + n + ': ' + r.repair.status + ', ' + (r.repair.evidence || []).slice(-2).join('; '));\n          }\n          if ($.review) trail.push('Manual review: ' + ($.review.approved ? 'accepted' : 'rejected') + ' by ' + $.review.by); return {status: ($.status === 'RECONCILED' || ($.review && $.review.approved)) ? 'VERIFIED' : 'FAILED', risk: $.status === 'RECONCILED' ? 'LOW' : 'HIGH', evidence: trail,\n        recommendedAction: $.status === 'RECONCILED' || ($.review && $.review.approved) ? {type: 'NONE'} : {type: 'ROLLBACK'}, correlationId: $.correlationId}; })()",
+        "expression": "(function(){ var trail = []; for (var n = 1; n <= $.loop.iteration; n++) { var r = $.loop['' + n] || {}; var c = r.reconcile || {}; trail.push('Check ' + n + ': ' + c.status + ((c.evidence || []).length ? ' - ' + c.evidence.join('; ') : '')); if (r.repair) trail.push('Repair ' + n + ': ' + r.repair.status + ' - ' + (r.repair.evidence || []).slice(-2).join('; ')); } if ($.status === 'NEEDS_REPAIR') trail.push('Stopped after ' + $.max + ' repair rounds (reconciliation.max_repair_rounds)'); return {status: ($.status === 'MATCHED' || $.status === 'FIXED') ? 'MATCHED' : 'EXCEPTIONS', risk: ($.status === 'MATCHED' || $.status === 'FIXED') ? 'LOW' : 'HIGH', evidence: trail, recommendedAction: ($.status === 'MATCHED' || $.status === 'FIXED') ? {type: 'NONE', rounds: $.loop.iteration} : {type: 'ROLLBACK_DECISION', rounds: $.loop.iteration, lastStatus: $.status}, correlationId: $.correlationId}; })()",
         "correlationId": "${workflow.input.correlationId}",
         "status": "${reconcile.output.status}",
         "loop": "${repair_loop.output}",
-        "review": "${manual_review.output.result}"
+        "max": "${policy.output.maxRepairRounds}"
       }
     }
   ],
@@ -162,5 +120,7 @@
   },
   "restartable": true,
   "timeoutPolicy": "ALERT_ONLY",
-  "timeoutSeconds": 0
+  "timeoutSeconds": 0,
+  "variables": {},
+  "failureWorkflow": "failure_to_event"
 }

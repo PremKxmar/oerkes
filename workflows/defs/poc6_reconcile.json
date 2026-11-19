@@ -1,6 +1,6 @@
 {
   "name": "poc6_reconcile",
-  "description": "POC 6: compare every entity for a wave in parallel and say whether repair is needed.",
+  "description": "POC 6: plan key-range batches, compare them in parallel (poc6_compare_batch), aggregate control totals, classify discrepancies with rules, explain the rest with the LLM, auto-fix safe drift, flag sync gaps for repair, send the rest to the exception queue (HUMAN). MATCHED | FIXED | NEEDS_REPAIR | EXCEPTIONS.",
   "version": 1,
   "schemaVersion": 2,
   "ownerEmail": "orkes-poc@example.com",
@@ -12,15 +12,27 @@
   ],
   "tasks": [
     {
+      "name": "poc6_plan_batches",
+      "taskReferenceName": "plan_batches",
+      "type": "SIMPLE",
+      "inputParameters": {
+        "correlationId": "${workflow.input.correlationId}",
+        "entities": "${workflow.input.payload.entities}",
+        "sourceBank": "${workflow.input.payload.sourceBank}",
+        "targetBank": "${workflow.input.payload.targetBank}",
+        "waveNumber": "${workflow.input.payload.waveNumber}"
+      }
+    },
+    {
       "name": "compare_tasks",
       "taskReferenceName": "compare_tasks",
       "type": "INLINE",
       "inputParameters": {
         "evaluatorType": "graaljs",
-        "expression": "(function(){ var list = $.entities; var tasks = []; var inputs = {}; for (var i = 0; i < list.length; i++) { var x = list[i]; var r = 'cmp_' + x; tasks.push({name: 'poc6_compare_batch', taskReferenceName: r, type: 'SUB_WORKFLOW', optional: true, subWorkflowParam: {name: 'poc6_compare_batch', version: 1}}); inputs[r] = {eventType: 'RECON_BATCH', correlationId: $.correlationId, context: $.context, payload: {entity: x, sourceBank: $.sourceBank, targetBank: $.targetBank}}; } return {tasks: tasks, inputs: inputs, count: list.length}; })()",
+        "expression": "(function(){ var list = $.batches || []; var tasks = []; var inputs = {}; for (var i = 0; i < list.length; i++) { var x = list[i]; var r = 'cmp_' + String(x.entity + '_' + x.batchNo).replace(/[^A-Za-z0-9_]/g, '_'); tasks.push({name: 'poc6_compare_batch', taskReferenceName: r, type: 'SUB_WORKFLOW', optional: true, subWorkflowParam: {name: 'poc6_compare_batch', version: 1}}); inputs[r] = {eventType: 'RECON_BATCH', correlationId: $.correlationId, context: $.context || {}, payload: {batch: x, sourceBank: $.sourceBank, targetBank: $.targetBank}}; } return {tasks: tasks, inputs: inputs, count: list.length}; })()",
         "correlationId": "${workflow.input.correlationId}",
         "context": "${workflow.input.context}",
-        "entities": "${workflow.input.payload.entities}",
+        "batches": "${plan_batches.output.batches}",
         "sourceBank": "${workflow.input.payload.sourceBank}",
         "targetBank": "${workflow.input.payload.targetBank}"
       }
@@ -43,24 +55,170 @@
       "joinOn": []
     },
     {
-      "name": "poc6_summarise",
-      "taskReferenceName": "summarise",
+      "name": "poc6_aggregate",
+      "taskReferenceName": "aggregate",
       "type": "SIMPLE",
       "inputParameters": {
         "correlationId": "${workflow.input.correlationId}",
-        "batches": "${compare_fork_join.output}",
-        "expected": "${compare_tasks.output.result.count}"
+        "runId": "${plan_batches.output.runId}",
+        "expected": "${plan_batches.output.count}"
+      }
+    },
+    {
+      "name": "any_mismatch",
+      "taskReferenceName": "any_mismatch",
+      "type": "SWITCH",
+      "evaluatorType": "graaljs",
+      "expression": "(function(){ return $.m ? 'resolve' : 'clean'; })()",
+      "inputParameters": {
+        "m": "${aggregate.output.anyMismatch}"
+      },
+      "decisionCases": {
+        "resolve": [
+          {
+            "name": "poc6_classify_discrepancies",
+            "taskReferenceName": "classify",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "runId": "${plan_batches.output.runId}"
+            }
+          },
+          {
+            "name": "unexplained",
+            "taskReferenceName": "unexplained",
+            "type": "SWITCH",
+            "evaluatorType": "graaljs",
+            "expression": "(function(){ return $.n > 0 ? 'explain' : 'skip'; })()",
+            "inputParameters": {
+              "n": "${classify.output.unclassified}"
+            },
+            "decisionCases": {
+              "explain": [
+                {
+                  "name": "poc6_llm_explain",
+                  "taskReferenceName": "llm_explain",
+                  "type": "SIMPLE",
+                  "inputParameters": {
+                    "correlationId": "${workflow.input.correlationId}",
+                    "runId": "${plan_batches.output.runId}",
+                    "groups": "${classify.output.groups}"
+                  }
+                }
+              ]
+            },
+            "defaultCase": []
+          },
+          {
+            "name": "poc6_resolve",
+            "taskReferenceName": "resolve",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "runId": "${plan_batches.output.runId}",
+              "sourceBank": "${workflow.input.payload.sourceBank}",
+              "targetBank": "${workflow.input.payload.targetBank}",
+              "waveNumber": "${workflow.input.payload.waveNumber}"
+            }
+          },
+          {
+            "name": "exceptions_found",
+            "taskReferenceName": "exceptions_found",
+            "type": "SWITCH",
+            "evaluatorType": "graaljs",
+            "expression": "(function(){ return $.e ? 'queue' : 'none'; })()",
+            "inputParameters": {
+              "e": "${resolve.output.needsExceptionReview}"
+            },
+            "decisionCases": {
+              "queue": [
+                {
+                  "name": "governance_open_approval",
+                  "taskReferenceName": "exception_queue_open",
+                  "type": "SIMPLE",
+                  "inputParameters": {
+                    "correlationId": "${workflow.input.correlationId}",
+                    "subjectType": "EXCEPTIONS",
+                    "subjectId": "${plan_batches.output.runId}",
+                    "group": "${plan_batches.output.exceptionsTo}",
+                    "title": "Reconciliation exceptions: APPROVE = accept them for this wave; REJECT = keep them open",
+                    "details": "${resolve.output.exceptionSummary}",
+                    "taskRef": "exception_queue_human",
+                    "workflowName": "poc6_reconcile"
+                  }
+                },
+                {
+                  "name": "exception_queue_human",
+                  "taskReferenceName": "exception_queue_human",
+                  "type": "HUMAN",
+                  "inputParameters": {
+                    "approvalId": "${exception_queue_open.output.approvalId}",
+                    "approvalGroup": "${exception_queue_open.output.group}",
+                    "assignees": "${exception_queue_open.output.assignees}",
+                    "title": "Reconciliation exceptions: APPROVE = accept them for this wave; REJECT = keep them open",
+                    "details": "${resolve.output.exceptionSummary}",
+                    "escalationChain": "${exception_queue_open.output.escalationChain}",
+                    "dueAt": "${exception_queue_open.output.dueAt}"
+                  },
+                  "humanTaskDefinition": {
+                    "assignmentCompletionStrategy": "LEAVE_OPEN",
+                    "assignments": [
+                      {
+                        "assignee": {
+                          "user": "${exception_queue_open.output.group}",
+                          "userType": "CONDUCTOR_GROUP"
+                        },
+                        "slaMinutes": 1440
+                      }
+                    ],
+                    "userFormTemplate": {
+                      "name": "merger_approval",
+                      "version": 1
+                    },
+                    "taskTriggers": []
+                  }
+                },
+                {
+                  "name": "governance_record_decision",
+                  "taskReferenceName": "exception_queue_record",
+                  "type": "SIMPLE",
+                  "inputParameters": {
+                    "correlationId": "${workflow.input.correlationId}",
+                    "approvalId": "${exception_queue_open.output.approvalId}",
+                    "human": "${exception_queue_human.output}"
+                  }
+                }
+              ]
+            },
+            "defaultCase": []
+          }
+        ]
+      },
+      "defaultCase": []
+    },
+    {
+      "name": "poc6_report",
+      "taskReferenceName": "report",
+      "type": "SIMPLE",
+      "inputParameters": {
+        "correlationId": "${workflow.input.correlationId}",
+        "runId": "${plan_batches.output.runId}",
+        "aggregate": "${aggregate.output}",
+        "resolve": "${resolve.output}",
+        "review": "${exception_queue_record.output}"
       }
     }
   ],
   "outputParameters": {
-    "status": "${summarise.output.status}",
-    "recommendedAction": "${summarise.output.recommendedAction}",
-    "risk": "${summarise.output.risk}",
-    "evidence": "${summarise.output.evidence}",
-    "correlationId": "${summarise.output.correlationId}"
+    "status": "${report.output.status}",
+    "recommendedAction": "${report.output.recommendedAction}",
+    "risk": "${report.output.risk}",
+    "evidence": "${report.output.evidence}",
+    "correlationId": "${report.output.correlationId}"
   },
   "restartable": true,
   "timeoutPolicy": "ALERT_ONLY",
-  "timeoutSeconds": 0
+  "timeoutSeconds": 0,
+  "variables": {},
+  "failureWorkflow": "failure_to_event"
 }

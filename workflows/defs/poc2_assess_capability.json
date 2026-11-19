@@ -1,6 +1,6 @@
 {
   "name": "poc2_assess_capability",
-  "description": "POC 2: decide what to do with one capability. Config rules first, the compare agent otherwise.",
+  "description": "POC 2: assess one overlap group. Deterministic rules first (mandatory policies such as 'the acquirer's core stays'); the LangGraph agent only for what the rules cannot decide; KEEP / REPLACE / MIGRATE with risk, confidence, evidence and rationale.",
   "version": 1,
   "schemaVersion": 2,
   "ownerEmail": "orkes-poc@example.com",
@@ -12,36 +12,33 @@
   ],
   "tasks": [
     {
-      "name": "poc2_match_rule",
-      "taskReferenceName": "match_rule",
+      "name": "poc2_apply_rules",
+      "taskReferenceName": "apply_rules",
       "type": "SIMPLE",
       "inputParameters": {
         "correlationId": "${workflow.input.correlationId}",
-        "capability": "${workflow.input.payload.capability}",
-        "source": "${workflow.input.payload.source}",
-        "target": "${workflow.input.payload.target}"
+        "group": "${workflow.input.payload.group}"
       }
     },
     {
-      "name": "rule_or_agent",
-      "taskReferenceName": "rule_or_agent",
+      "name": "decided_by_rule",
+      "taskReferenceName": "decided_by_rule",
       "type": "SWITCH",
       "evaluatorType": "graaljs",
-      "expression": "(function(){ return $.matched ? 'rule' : 'agent'; })()",
+      "expression": "(function(){ return $.all ? 'rules' : 'agent'; })()",
       "inputParameters": {
-        "matched": "${match_rule.output.matched}"
+        "all": "${apply_rules.output.allDecided}"
       },
       "decisionCases": {
         "agent": [
           {
-            "name": "poc2_compare_agent",
-            "taskReferenceName": "compare_agent",
+            "name": "poc2_assessment_agent",
+            "taskReferenceName": "assessment_agent",
             "type": "SIMPLE",
             "inputParameters": {
               "correlationId": "${workflow.input.correlationId}",
-              "capability": "${workflow.input.payload.capability}",
-              "source": "${workflow.input.payload.source}",
-              "target": "${workflow.input.payload.target}"
+              "pending": "${apply_rules.output.pending}",
+              "rules": "${apply_rules.output.rules}"
             }
           }
         ]
@@ -49,26 +46,28 @@
       "defaultCase": []
     },
     {
-      "name": "answer",
-      "taskReferenceName": "answer",
-      "type": "INLINE",
+      "name": "poc2_finalize_assessment",
+      "taskReferenceName": "finalize",
+      "type": "SIMPLE",
       "inputParameters": {
-        "evaluatorType": "graaljs",
-        "expression": "(function(){ var a = $.rule || $.agent; return {status: 'ASSESSED', risk: a.risk, evidence: [a.capability + ': ' + a.decision + ' (' + a.decidedBy + '), ' + a.reason],\n        recommendedAction: {type: a.decision, assessment: a}, correlationId: $.correlationId}; })()",
         "correlationId": "${workflow.input.correlationId}",
-        "rule": "${match_rule.output.assessment}",
-        "agent": "${compare_agent.output.assessment}"
+        "group": "${workflow.input.payload.group}",
+        "decided": "${apply_rules.output.decided}",
+        "agent": "${assessment_agent.output}",
+        "rules": "${apply_rules.output.rules}"
       }
     }
   ],
   "outputParameters": {
-    "status": "${answer.output.result.status}",
-    "recommendedAction": "${answer.output.result.recommendedAction}",
-    "risk": "${answer.output.result.risk}",
-    "evidence": "${answer.output.result.evidence}",
-    "correlationId": "${answer.output.result.correlationId}"
+    "status": "${finalize.output.status}",
+    "recommendedAction": "${finalize.output.recommendedAction}",
+    "risk": "${finalize.output.risk}",
+    "evidence": "${finalize.output.evidence}",
+    "correlationId": "${finalize.output.correlationId}"
   },
   "restartable": true,
   "timeoutPolicy": "ALERT_ONLY",
-  "timeoutSeconds": 0
+  "timeoutSeconds": 0,
+  "variables": {},
+  "failureWorkflow": "failure_to_event"
 }

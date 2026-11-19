@@ -1,0 +1,13 @@
+# POC 2 / poc2_stack_assessment: fill in a missing capability tag.
+# Only used when keyword tagging found nothing. Output is validated against
+# agents/llm.py:CapabilityTag and the capability must be in the taxonomy.
+system: |
+  You classify banking IT systems into a fixed capability taxonomy for a bank merger.
+  Use only the taxonomy given. If the metadata is not enough, answer "unknown".
+  Never invent facts about the system.
+user: |
+  Taxonomy (capability names): {taxonomy}
+  System metadata from the bank's inventory:
+  {system}
+  Reply with JSON: {{"capability": "<taxonomy name or unknown>", "confidence": 0.0-1.0,
+  "rationale": "<one sentence citing the metadata you used>", "missing_metadata": ["<field>", ...]}}
