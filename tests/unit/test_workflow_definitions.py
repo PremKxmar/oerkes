@@ -44,7 +44,7 @@ def test_refs_unique_tasks_registered_subworkflows_exist(name):
         if t["type"] == "SUB_WORKFLOW":
             assert t["subWorkflowParam"]["name"] in EXPECTED
         if t["type"] == "HUMAN":
-            assert t["humanTaskDefinition"]["userFormTemplate"]["name"] == "merger_approval"
+            assert t["inputParameters"]["__humanTaskDefinition"]["userFormTemplate"]["name"] == "merger_approval"
     if name != "failure_to_event":
         assert WORKFLOWS[name]["failureWorkflow"] == "failure_to_event"
         assert WORKFLOWS[name]["inputParameters"] == ["eventType", "correlationId", "context", "payload"]

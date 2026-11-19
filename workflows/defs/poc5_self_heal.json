@@ -157,24 +157,17 @@
                     "title": "Approve a data-mapping change proposed by self-healing",
                     "details": "${propose_mapping.output}",
                     "escalationChain": "${mapping_approval_open.output.escalationChain}",
-                    "dueAt": "${mapping_approval_open.output.dueAt}"
-                  },
-                  "humanTaskDefinition": {
-                    "assignmentCompletionStrategy": "LEAVE_OPEN",
-                    "assignments": [
-                      {
-                        "assignee": {
-                          "user": "${mapping_approval_open.output.group}",
-                          "userType": "CONDUCTOR_GROUP"
-                        },
-                        "slaMinutes": 1440
-                      }
-                    ],
-                    "userFormTemplate": {
-                      "name": "merger_approval",
-                      "version": 1
-                    },
-                    "taskTriggers": []
+                    "dueAt": "${mapping_approval_open.output.dueAt}",
+                    "__humanTaskDefinition": {
+                      "assignmentCompletionStrategy": "LEAVE_OPEN",
+                      "assignments": [],
+                      "userFormTemplate": {
+                        "name": "merger_approval",
+                        "version": 1
+                      },
+                      "taskTriggers": [],
+                      "displayName": "Approve a data-mapping change proposed by self-healing"
+                    }
                   }
                 },
                 {
@@ -318,24 +311,17 @@
                 "health": "${health_check.output}"
               },
               "escalationChain": "${fallback_approval_open.output.escalationChain}",
-              "dueAt": "${fallback_approval_open.output.dueAt}"
-            },
-            "humanTaskDefinition": {
-              "assignmentCompletionStrategy": "LEAVE_OPEN",
-              "assignments": [
-                {
-                  "assignee": {
-                    "user": "${fallback_approval_open.output.group}",
-                    "userType": "CONDUCTOR_GROUP"
-                  },
-                  "slaMinutes": 1440
-                }
-              ],
-              "userFormTemplate": {
-                "name": "merger_approval",
-                "version": 1
-              },
-              "taskTriggers": []
+              "dueAt": "${fallback_approval_open.output.dueAt}",
+              "__humanTaskDefinition": {
+                "assignmentCompletionStrategy": "LEAVE_OPEN",
+                "assignments": [],
+                "userFormTemplate": {
+                  "name": "merger_approval",
+                  "version": 1
+                },
+                "taskTriggers": [],
+                "displayName": "Self-healing failed during cutover: move this integration's traffic back to the old route?"
+              }
             }
           },
           {
@@ -401,24 +387,17 @@
                       "fallback": "${fallback.output}"
                     },
                     "escalationChain": "${escalation_after_fallback_open.output.escalationChain}",
-                    "dueAt": "${escalation_after_fallback_open.output.dueAt}"
-                  },
-                  "humanTaskDefinition": {
-                    "assignmentCompletionStrategy": "LEAVE_OPEN",
-                    "assignments": [
-                      {
-                        "assignee": {
-                          "user": "${escalation_after_fallback_open.output.group}",
-                          "userType": "CONDUCTOR_GROUP"
-                        },
-                        "slaMinutes": 1440
-                      }
-                    ],
-                    "userFormTemplate": {
-                      "name": "merger_approval",
-                      "version": 1
-                    },
-                    "taskTriggers": []
+                    "dueAt": "${escalation_after_fallback_open.output.dueAt}",
+                    "__humanTaskDefinition": {
+                      "assignmentCompletionStrategy": "LEAVE_OPEN",
+                      "assignments": [],
+                      "userFormTemplate": {
+                        "name": "merger_approval",
+                        "version": 1
+                      },
+                      "taskTriggers": [],
+                      "displayName": "Fallback was not applied: on-call engineer must act"
+                    }
                   }
                 },
                 {
@@ -471,24 +450,17 @@
                 "health": "${health_check.output}"
               },
               "escalationChain": "${escalation_open.output.escalationChain}",
-              "dueAt": "${escalation_open.output.dueAt}"
-            },
-            "humanTaskDefinition": {
-              "assignmentCompletionStrategy": "LEAVE_OPEN",
-              "assignments": [
-                {
-                  "assignee": {
-                    "user": "${escalation_open.output.group}",
-                    "userType": "CONDUCTOR_GROUP"
-                  },
-                  "slaMinutes": 1440
-                }
-              ],
-              "userFormTemplate": {
-                "name": "merger_approval",
-                "version": 1
-              },
-              "taskTriggers": []
+              "dueAt": "${escalation_open.output.dueAt}",
+              "__humanTaskDefinition": {
+                "assignmentCompletionStrategy": "LEAVE_OPEN",
+                "assignments": [],
+                "userFormTemplate": {
+                  "name": "merger_approval",
+                  "version": 1
+                },
+                "taskTriggers": [],
+                "displayName": "Self-healing could not fix this failure: on-call engineer must act"
+              }
             }
           },
           {

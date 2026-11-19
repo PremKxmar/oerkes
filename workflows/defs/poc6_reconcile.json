@@ -158,24 +158,17 @@
                     "title": "Reconciliation exceptions: APPROVE = accept them for this wave; REJECT = keep them open",
                     "details": "${resolve.output.exceptionSummary}",
                     "escalationChain": "${exception_queue_open.output.escalationChain}",
-                    "dueAt": "${exception_queue_open.output.dueAt}"
-                  },
-                  "humanTaskDefinition": {
-                    "assignmentCompletionStrategy": "LEAVE_OPEN",
-                    "assignments": [
-                      {
-                        "assignee": {
-                          "user": "${exception_queue_open.output.group}",
-                          "userType": "CONDUCTOR_GROUP"
-                        },
-                        "slaMinutes": 1440
-                      }
-                    ],
-                    "userFormTemplate": {
-                      "name": "merger_approval",
-                      "version": 1
-                    },
-                    "taskTriggers": []
+                    "dueAt": "${exception_queue_open.output.dueAt}",
+                    "__humanTaskDefinition": {
+                      "assignmentCompletionStrategy": "LEAVE_OPEN",
+                      "assignments": [],
+                      "userFormTemplate": {
+                        "name": "merger_approval",
+                        "version": 1
+                      },
+                      "taskTriggers": [],
+                      "displayName": "Reconciliation exceptions: APPROVE = accept them for this wave; REJECT = keep them open"
+                    }
                   }
                 },
                 {

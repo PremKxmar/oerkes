@@ -84,24 +84,17 @@
               "details": "${normalize.output}",
               "escalationChain": "${oncall_ack_open.output.escalationChain}",
               "dueAt": "${oncall_ack_open.output.dueAt}",
-              "correlationId": "${workflow.correlationId}"
-            },
-            "humanTaskDefinition": {
-              "assignmentCompletionStrategy": "LEAVE_OPEN",
-              "assignments": [
-                {
-                  "assignee": {
-                    "user": "${oncall_ack_open.output.group}",
-                    "userType": "CONDUCTOR_GROUP"
-                  },
-                  "slaMinutes": 1440
-                }
-              ],
-              "userFormTemplate": {
-                "name": "merger_approval",
-                "version": 1
+              "__humanTaskDefinition": {
+                "assignmentCompletionStrategy": "LEAVE_OPEN",
+                "assignments": [],
+                "userFormTemplate": {
+                  "name": "merger_approval",
+                  "version": 1
+                },
+                "taskTriggers": [],
+                "displayName": "A merger workflow failed and must not re-trigger itself: investigate"
               },
-              "taskTriggers": []
+              "correlationId": "${workflow.correlationId}"
             }
           },
           {

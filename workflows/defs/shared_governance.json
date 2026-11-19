@@ -75,24 +75,17 @@
                 "plan": "${evaluate.output.planSummary}"
               },
               "escalationChain": "${sign_off_open.output.escalationChain}",
-              "dueAt": "${sign_off_open.output.dueAt}"
-            },
-            "humanTaskDefinition": {
-              "assignmentCompletionStrategy": "LEAVE_OPEN",
-              "assignments": [
-                {
-                  "assignee": {
-                    "user": "${sign_off_open.output.group}",
-                    "userType": "CONDUCTOR_GROUP"
-                  },
-                  "slaMinutes": 1440
-                }
-              ],
-              "userFormTemplate": {
-                "name": "merger_approval",
-                "version": 1
-              },
-              "taskTriggers": []
+              "dueAt": "${sign_off_open.output.dueAt}",
+              "__humanTaskDefinition": {
+                "assignmentCompletionStrategy": "LEAVE_OPEN",
+                "assignments": [],
+                "userFormTemplate": {
+                  "name": "merger_approval",
+                  "version": 1
+                },
+                "taskTriggers": [],
+                "displayName": "Program sign-off: approve the migration plan"
+              }
             }
           },
           {

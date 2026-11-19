@@ -72,11 +72,11 @@ class Conductor:
         if task is None:
             raise RuntimeError(f"no pending task {task_ref} in workflow {workflow_id}")
         if task.get("taskType") == "HUMAN":
-            try:   # Orkes human-task API: claim, then complete with the form output
+            # Orkes human-task API: claim (unless already claimed), then complete with the form output.
+            ht = self.call("GET", f"/human/tasks/{task['taskId']}")
+            if ht.get("state") != "IN_PROGRESS":
                 self.call("POST", f"/human/tasks/{task['taskId']}/claim", params={"overrideAssignment": "true"})
-                return self.call("POST", f"/human/tasks/{task['taskId']}/update", params={"complete": "true"}, json=output)
-            except RuntimeError:
-                pass   # fall back to the generic task update (works on OSS HUMAN tasks)
+            return self.call("POST", f"/human/tasks/{task['taskId']}/update", params={"complete": "true"}, json=output)
         return self.complete_task(workflow_id, task["taskId"], output)
 
     def tree(self, workflow_id, depth=0):

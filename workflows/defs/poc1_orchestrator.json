@@ -118,24 +118,17 @@
                 "suggestion": "${suggest.output}"
               },
               "escalationChain": "${playbook_review_open.output.escalationChain}",
-              "dueAt": "${playbook_review_open.output.dueAt}"
-            },
-            "humanTaskDefinition": {
-              "assignmentCompletionStrategy": "LEAVE_OPEN",
-              "assignments": [
-                {
-                  "assignee": {
-                    "user": "${playbook_review_open.output.group}",
-                    "userType": "CONDUCTOR_GROUP"
-                  },
-                  "slaMinutes": 1440
-                }
-              ],
-              "userFormTemplate": {
-                "name": "merger_approval",
-                "version": 1
-              },
-              "taskTriggers": []
+              "dueAt": "${playbook_review_open.output.dueAt}",
+              "__humanTaskDefinition": {
+                "assignmentCompletionStrategy": "LEAVE_OPEN",
+                "assignments": [],
+                "userFormTemplate": {
+                  "name": "merger_approval",
+                  "version": 1
+                },
+                "taskTriggers": [],
+                "displayName": "LLM-suggested playbook for an unknown event: review before it runs"
+              }
             }
           },
           {
@@ -328,24 +321,17 @@
               "title": "Rollback requested by event: approve to roll the wave back",
               "details": "${workflow.input.payload}",
               "escalationChain": "${rollback_request_open.output.escalationChain}",
-              "dueAt": "${rollback_request_open.output.dueAt}"
-            },
-            "humanTaskDefinition": {
-              "assignmentCompletionStrategy": "LEAVE_OPEN",
-              "assignments": [
-                {
-                  "assignee": {
-                    "user": "${rollback_request_open.output.group}",
-                    "userType": "CONDUCTOR_GROUP"
-                  },
-                  "slaMinutes": 1440
-                }
-              ],
-              "userFormTemplate": {
-                "name": "merger_approval",
-                "version": 1
-              },
-              "taskTriggers": []
+              "dueAt": "${rollback_request_open.output.dueAt}",
+              "__humanTaskDefinition": {
+                "assignmentCompletionStrategy": "LEAVE_OPEN",
+                "assignments": [],
+                "userFormTemplate": {
+                  "name": "merger_approval",
+                  "version": 1
+                },
+                "taskTriggers": [],
+                "displayName": "Rollback requested by event: approve to roll the wave back"
+              }
             }
           },
           {
@@ -423,24 +409,17 @@
             "title": "Event has no playbook: handle it manually",
             "details": "${workflow.input}",
             "escalationChain": "${manual_handling_open.output.escalationChain}",
-            "dueAt": "${manual_handling_open.output.dueAt}"
-          },
-          "humanTaskDefinition": {
-            "assignmentCompletionStrategy": "LEAVE_OPEN",
-            "assignments": [
-              {
-                "assignee": {
-                  "user": "${manual_handling_open.output.group}",
-                  "userType": "CONDUCTOR_GROUP"
-                },
-                "slaMinutes": 1440
-              }
-            ],
-            "userFormTemplate": {
-              "name": "merger_approval",
-              "version": 1
-            },
-            "taskTriggers": []
+            "dueAt": "${manual_handling_open.output.dueAt}",
+            "__humanTaskDefinition": {
+              "assignmentCompletionStrategy": "LEAVE_OPEN",
+              "assignments": [],
+              "userFormTemplate": {
+                "name": "merger_approval",
+                "version": 1
+              },
+              "taskTriggers": [],
+              "displayName": "Event has no playbook: handle it manually"
+            }
           }
         },
         {

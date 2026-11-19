@@ -55,24 +55,17 @@
             "title": "Change board: approve the cutover of this wave",
             "details": "${prepare_wave.output.approvalDetails}",
             "escalationChain": "${change_board_open.output.escalationChain}",
-            "dueAt": "${change_board_open.output.dueAt}"
-          },
-          "humanTaskDefinition": {
-            "assignmentCompletionStrategy": "LEAVE_OPEN",
-            "assignments": [
-              {
-                "assignee": {
-                  "user": "${change_board_open.output.group}",
-                  "userType": "CONDUCTOR_GROUP"
-                },
-                "slaMinutes": 1440
-              }
-            ],
-            "userFormTemplate": {
-              "name": "merger_approval",
-              "version": 1
-            },
-            "taskTriggers": []
+            "dueAt": "${change_board_open.output.dueAt}",
+            "__humanTaskDefinition": {
+              "assignmentCompletionStrategy": "LEAVE_OPEN",
+              "assignments": [],
+              "userFormTemplate": {
+                "name": "merger_approval",
+                "version": 1
+              },
+              "taskTriggers": [],
+              "displayName": "Change board: approve the cutover of this wave"
+            }
           }
         },
         {
@@ -335,24 +328,17 @@
                     "verification": "${verify.output.evidence}"
                   },
                   "escalationChain": "${rollback_decision_open.output.escalationChain}",
-                  "dueAt": "${rollback_decision_open.output.dueAt}"
-                },
-                "humanTaskDefinition": {
-                  "assignmentCompletionStrategy": "LEAVE_OPEN",
-                  "assignments": [
-                    {
-                      "assignee": {
-                        "user": "${rollback_decision_open.output.group}",
-                        "userType": "CONDUCTOR_GROUP"
-                      },
-                      "slaMinutes": 1440
-                    }
-                  ],
-                  "userFormTemplate": {
-                    "name": "merger_approval",
-                    "version": 1
-                  },
-                  "taskTriggers": []
+                  "dueAt": "${rollback_decision_open.output.dueAt}",
+                  "__humanTaskDefinition": {
+                    "assignmentCompletionStrategy": "LEAVE_OPEN",
+                    "assignments": [],
+                    "userFormTemplate": {
+                      "name": "merger_approval",
+                      "version": 1
+                    },
+                    "taskTriggers": [],
+                    "displayName": "Wave failed. APPROVE = roll the wave back to the old routes; REJECT = accept the wave with exception"
+                  }
                 }
               },
               {

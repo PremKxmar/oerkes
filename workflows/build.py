@@ -27,6 +27,7 @@ OUT = Path(__file__).resolve().parent / "defs"
 OWNER = os.getenv("OWNER_EMAIL", "orkes-poc@example.com")
 CONTRACT_INPUTS = ["eventType", "correlationId", "context", "payload"]
 APPROVAL_TASK = os.getenv("APPROVAL_TASK_TYPE", "HUMAN")
+ASSIGN_GROUPS = os.getenv("APPROVAL_ASSIGN_GROUPS") == "1"
 FAILURE_WF = "failure_to_event"
 
 CID = "${workflow.input.correlationId}"
@@ -112,11 +113,16 @@ def approval(prefix, subject_type, group, title, details, subject_id, workflow_n
                                  "assignees": f"${{{prefix}_open.output.assignees}}", "title": title, "details": details,
                                  "escalationChain": f"${{{prefix}_open.output.escalationChain}}", "dueAt": f"${{{prefix}_open.output.dueAt}}"}}
     if APPROVAL_TASK == "HUMAN":
-        human["humanTaskDefinition"] = {
+        # Orkes reads the HUMAN task configuration from inputParameters.__humanTaskDefinition
+        # (a task-level "humanTaskDefinition" key is silently dropped - found on Orkes 5.6.2).
+        # Assignment to Orkes groups is opt-in (--assign-groups) because the groups must exist.
+        human["inputParameters"]["__humanTaskDefinition"] = {
             "assignmentCompletionStrategy": "LEAVE_OPEN",
-            "assignments": [{"assignee": {"user": f"${{{prefix}_open.output.group}}", "userType": "CONDUCTOR_GROUP"}, "slaMinutes": 1440}],
+            "assignments": ([{"assignee": {"user": f"${{{prefix}_open.output.group}}", "userType": "CONDUCTOR_GROUP"},
+                              "slaMinutes": 1440}] if ASSIGN_GROUPS else []),
             "userFormTemplate": {"name": "merger_approval", "version": 1},
             "taskTriggers": [],
+            "displayName": title[:100],
         }
     record = simple("governance_record_decision", f"{prefix}_record", approvalId=f"${{{prefix}_open.output.approvalId}}",
                     human=f"${{{prefix}_human.output}}")
@@ -627,6 +633,7 @@ def task_defs(retry_count: int = 2, retry_logic: str = "EXPONENTIAL_BACKOFF", re
 def human_form_template():
     """Orkes user form for every approval HUMAN task (deploy registers it)."""
     return {"name": "merger_approval", "version": 1, "jsonSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema",     # Orkes rejects completion without it
         "type": "object", "required": ["approved", "by"],
         "properties": {"approved": {"type": "boolean", "title": "Approve"},
                        "by": {"type": "string", "title": "Your user id"},
@@ -642,12 +649,14 @@ def build_all() -> dict[str, dict]:
 
 
 def main(argv=None):
-    global APPROVAL_TASK
+    global APPROVAL_TASK, ASSIGN_GROUPS
     ap = argparse.ArgumentParser()
     ap.add_argument("--approval-task", choices=["HUMAN", "WAIT"], default=APPROVAL_TASK)
+    ap.add_argument("--assign-groups", action="store_true", help="assign HUMAN tasks to Orkes groups (groups must exist)")
     ap.add_argument("--out", default=str(OUT))
     args = ap.parse_args(argv)
     APPROVAL_TASK = args.approval_task
+    ASSIGN_GROUPS = ASSIGN_GROUPS or args.assign_groups
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     for old in out.glob("*.json"):

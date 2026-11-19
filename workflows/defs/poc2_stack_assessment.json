@@ -169,24 +169,17 @@
                 "retained": "${build_waves.output.retained}"
               },
               "escalationChain": "${architecture_review_open.output.escalationChain}",
-              "dueAt": "${architecture_review_open.output.dueAt}"
-            },
-            "humanTaskDefinition": {
-              "assignmentCompletionStrategy": "LEAVE_OPEN",
-              "assignments": [
-                {
-                  "assignee": {
-                    "user": "${architecture_review_open.output.group}",
-                    "userType": "CONDUCTOR_GROUP"
-                  },
-                  "slaMinutes": 1440
-                }
-              ],
-              "userFormTemplate": {
-                "name": "merger_approval",
-                "version": 1
-              },
-              "taskTriggers": []
+              "dueAt": "${architecture_review_open.output.dueAt}",
+              "__humanTaskDefinition": {
+                "assignmentCompletionStrategy": "LEAVE_OPEN",
+                "assignments": [],
+                "userFormTemplate": {
+                  "name": "merger_approval",
+                  "version": 1
+                },
+                "taskTriggers": [],
+                "displayName": "Architecture review of core-linked and low-confidence items: approve, edit or reject"
+              }
             }
           },
           {
