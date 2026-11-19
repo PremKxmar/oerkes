@@ -8,3 +8,4 @@ __pycache__/
 .pgdata/
 .pgdata-test/
 reports/runs/
+.vscode/
