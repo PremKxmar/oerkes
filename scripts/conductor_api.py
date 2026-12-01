@@ -1,9 +1,14 @@
-"""Minimal Conductor/Orkes REST client used by the scripts.
+"""Minimal Orkes / Conductor REST client used by the scripts and the control API.
 
-Orkes needs an application key (Settings > Applications > create key) in
-CONDUCTOR_AUTH_KEY / CONDUCTOR_AUTH_SECRET. A UI username and password does
-not work for the API. A local Conductor needs no key.
+Orkes needs an application access key (Applications > create key) in
+CONDUCTOR_AUTH_KEY / CONDUCTOR_AUTH_SECRET; a UI login does not work for the
+API. A local open-source Conductor needs no key.
+
+Verified against Orkes 5.6.2 (developer.orkescloud.com): metadata registration,
+starting runs, HUMAN-task claim/complete, execution trees; see docs/ORKES_INTEGRATION.md.
 """
+from __future__ import annotations
+
 import os
 
 import httpx
@@ -29,6 +34,7 @@ class Conductor:
             raise RuntimeError(f"{method} {path} -> {r.status_code}: {r.text[:500]}")
         return r.json() if r.content and "json" in r.headers.get("content-type", "") else r.text
 
+    # ---- metadata
     def register_task_defs(self, defs):
         return self.call("POST", "/metadata/taskdefs", json=defs)
 
@@ -38,15 +44,39 @@ class Conductor:
     def put_workflows(self, defs):
         return self.call("PUT", "/metadata/workflow", json=defs)
 
+    def put_human_template(self, template):
+        """Orkes only: user form used by the HUMAN approval tasks."""
+        return self.call("POST", "/human/template", params={"newVersion": "false"}, json=template)
+
+    # ---- executions
     def start(self, name, body, correlation_id):
         return self.call("POST", f"/workflow/{name}", params={"correlationId": correlation_id}, json=body)
 
     def workflow(self, workflow_id):
         return self.call("GET", f"/workflow/{workflow_id}", params={"includeTasks": "true"})
 
+    def by_correlation(self, name, correlation_id):
+        return self.call("GET", f"/workflow/{name}/correlated/{correlation_id}",
+                         params={"includeClosed": "true", "includeTasks": "false"})
+
     def complete_task(self, workflow_id, task_id, output):
         return self.call("POST", "/tasks", json={"workflowInstanceId": workflow_id, "taskId": task_id,
                                                   "status": "COMPLETED", "outputData": output})
+
+    def complete_approval(self, workflow_id: str, task_ref: str, output: dict):
+        """Complete the pending HUMAN (Orkes) or WAIT (OSS) approval task `task_ref` of a workflow."""
+        wf = self.workflow(workflow_id)
+        task = next((t for t in reversed(wf.get("tasks", [])) if t["referenceTaskName"].split("__")[0] == task_ref
+                     and t["status"] in ("IN_PROGRESS", "SCHEDULED")), None)
+        if task is None:
+            raise RuntimeError(f"no pending task {task_ref} in workflow {workflow_id}")
+        if task.get("taskType") == "HUMAN":
+            # Orkes human-task API: claim (unless already claimed), then complete with the form output.
+            ht = self.call("GET", f"/human/tasks/{task['taskId']}")
+            if ht.get("state") != "IN_PROGRESS":
+                self.call("POST", f"/human/tasks/{task['taskId']}/claim", params={"overrideAssignment": "true"})
+            return self.call("POST", f"/human/tasks/{task['taskId']}/update", params={"complete": "true"}, json=output)
+        return self.complete_task(workflow_id, task["taskId"], output)
 
     def tree(self, workflow_id, depth=0):
         """Yield (depth, workflow) for a workflow and all its sub-workflows."""

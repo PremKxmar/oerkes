@@ -1,0 +1,137 @@
+# Deterministic rules shared by all mergers. Evaluated by backend/rules.py.
+#
+# These rules make the mandatory decisions. The LangGraph agent can add
+# reasoning, risk and approvals, but it can never change a decision made
+# by a rule with `mandatory: true` (enforced by policy_guard in
+# agents/assessment_agent.py and re-checked in poc2_finalize_assessment).
+#
+# Condition syntax:  {all: [...]}, {any: [...]}, {not: {...}} and leaves
+# {fact: <name>, <op>: <value>} with op in eq, ne, in, gt, gte, lt, lte,
+# truthy, falsy, nonempty, empty. Facts are computed by
+# backend/rules.py:system_facts() and are listed in docs/ARCHITECTURE.md.
+#
+# In Orkes these tables map 1:1 onto BUSINESS_RULE spreadsheets
+# (python -m backend.rules export-csv writes them as CSV).
+
+assessment_rules:
+  - id: R-001
+    name: Acquirer's core banking system is authoritative and is retained
+    when: {all: [{fact: side, eq: acquirer}, {fact: is_core, eq: true}]}
+    decision: KEEP
+    mandatory: true
+    conclusive: true
+    risk_floor: LOW
+
+  - id: R-002
+    name: Acquirer systems form the target stack and are retained
+    when: {fact: side, eq: acquirer}
+    decision: KEEP
+    mandatory: true
+    conclusive: true
+    risk_floor: LOW
+
+  - id: R-010
+    name: Systems under regulatory hold stay in place until compliance releases them
+    when: {all: [{fact: side, eq: acquired}, {fact: regulatory_hold, eq: true}]}
+    decision: KEEP
+    mandatory: true
+    conclusive: true
+    approvals: [compliance]
+    risk_floor: MEDIUM
+
+  - id: R-011
+    name: Acquired core banking data is converted into the acquirer's core; never automatic
+    when: {all: [{fact: side, eq: acquired}, {fact: is_core, eq: true}]}
+    decision: MIGRATE
+    mandatory: true
+    conclusive: true
+    approvals: [architecture-review]
+    risk_floor: HIGH
+
+  - id: R-012
+    name: A system whose business capability is unknown cannot be assessed automatically
+    when: {all: [{fact: side, eq: acquired}, {fact: capability_known, eq: false}]}
+    decision: KEEP
+    mandatory: true
+    conclusive: true
+    approvals: [architecture-review]
+    risk_floor: MEDIUM
+
+  - id: R-013
+    name: Unresolved critical dependency blocks automatic migration
+    when: {all: [{fact: side, eq: acquired}, {fact: unresolved_dependencies, nonempty: true}]}
+    block_auto_migration: true
+    approvals: [architecture-review]
+    risk_floor: HIGH
+
+  - id: R-014
+    name: Required fields without an approved mapping need data-governance review
+    when: {all: [{fact: side, eq: acquired}, {fact: unmapped_required_fields, nonempty: true}]}
+    approvals: [data-governance]
+    flags: [MAPPING_REVIEW]
+    risk_floor: MEDIUM
+
+  - id: R-015
+    name: Systems that feed or reference the core are core-linked and need architecture review
+    when: {all: [{fact: side, eq: acquired}, {fact: core_linked, eq: true}, {fact: is_core, eq: false}]}
+    approvals: [architecture-review]
+    risk_floor: MEDIUM
+
+  - id: R-016
+    name: A capability inferred by the LLM is provisional until an architect confirms it
+    when: {all: [{fact: side, eq: acquired}, {fact: capability_inferred, eq: true}]}
+    approvals: [architecture-review]
+    flags: [CAPABILITY_UNCONFIRMED]
+    risk_floor: MEDIUM
+
+  - id: R-020
+    name: Stateless platform with a compatible acquirer equivalent is replaced
+    when:
+      all:
+        - {fact: side, eq: acquired}
+        - {fact: stateless, eq: true}
+        - {fact: has_equivalent, eq: true}
+        - {fact: interface_compatible, eq: true}
+    decision: REPLACE
+    conclusive: true
+    risk_floor: LOW
+
+# POC 5: error -> class -> recovery action. First match wins.
+error_classes:
+  - {id: E-001, match: {error_code: [AUTH_EXPIRED, CREDENTIAL_EXPIRED]}, class: AUTH, action: REFRESH_CREDENTIAL}
+  - {id: E-002, match: {http_status: [401, 403]}, class: AUTH, action: REFRESH_CREDENTIAL}
+  - {id: E-003, match: {error_code: [FIELD_FORMAT]}, class: MAPPING, action: APPLY_MAPPING}
+  - {id: E-004, match: {error_code: [ROUTE_NOT_FOUND, ENDPOINT_NOT_FOUND]}, class: ROUTING, action: REPOINT_ENDPOINT}
+  - {id: E-005, match: {error_code: [MISSING_RECORDS]}, class: DATA_SYNC, action: REPLAY_RECORDS}
+  - {id: E-006, match: {error_code: [TIMEOUT, TARGET_UNAVAILABLE, RATE_LIMITED, TRANSIENT, SERVICE_UNAVAILABLE]}, class: TRANSIENT, action: RETRY}
+  - {id: E-007, match: {http_status: [408, 429, 502, 503, 504]}, class: TRANSIENT, action: RETRY}
+
+# POC 6: discrepancy -> class -> resolution. First match wins. Anything
+# unmatched is UNCLASSIFIED and goes to the LLM for an explanation, then
+# to the exception queue unless the explanation maps to a safe class.
+discrepancy_classes:
+  - {id: D-001, when: {type: MISSING_IN_TARGET, source_issue: unmapped_code}, class: UNMAPPED_SOURCE_DATA, resolution: EXCEPTION}
+  - {id: D-002, when: {type: MISSING_IN_TARGET}, class: SYNC_GAP, resolution: REPAIR}
+  - {id: D-003, when: {type: FIELD_MISMATCH, field_in_auto_correctable: true}, class: SAFE_FIELD_DRIFT, resolution: AUTO_FIX}
+  - {id: D-004, when: {type: AMOUNT_MISMATCH}, class: MONETARY_DIFFERENCE, resolution: EXCEPTION}
+  - {id: D-005, when: {type: UNEXPECTED_IN_TARGET}, class: UNEXPECTED_RECORD, resolution: EXCEPTION}
+
+# Classes an LLM explanation may move a discrepancy into. Anything else stays
+# an exception for a person.
+llm_assignable_discrepancy_classes: [SYNC_GAP, SAFE_FIELD_DRIFT]
+
+# POC 1: event type -> playbook. Unknown event types go to the LLM, whose
+# suggestion is always reviewed by a person before it runs.
+playbooks:
+  - {id: P-001, event_types: [MERGER_ASSESSMENT, MERGER_START], playbook: MERGER_MIGRATION}
+  - {id: P-002, event_types: [INTEGRATION_FAILURE, WORKFLOW_FAILED, INCIDENT], playbook: SELF_HEAL}
+  - {id: P-003, event_types: [RECON_REQUEST, RECON_SCHEDULE, NIGHTLY_RECON], playbook: RECONCILIATION}
+  - {id: P-004, event_types: [ROLLBACK_REQUEST], playbook: ROLLBACK}
+allowed_playbooks: [MERGER_MIGRATION, SELF_HEAL, RECONCILIATION, ROLLBACK, MANUAL]
+
+# Shared governance policies (values come from the merger YAML).
+governance_policies:
+  - {id: G-001, name: "Plan risk at or above migration.plan_sign_off_at_or_above needs program-owner sign-off", effect: APPROVE, group: program-owner}
+  - {id: G-002, name: "More HIGH-risk items in one wave than migration.max_high_risk_per_wave", effect: REJECT}
+  - {id: G-003, name: "Items whose rules or agent require an approval group need that group", effect: APPROVE}
+  - {id: G-004, name: "An item that violates a mandatory rule decision", effect: REJECT}

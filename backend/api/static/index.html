@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merger Control Plane</title>
+<style>
+:root {
+  color-scheme: light;
+  --surface-0: #f4f3ef; --surface-1: #fcfcfb; --surface-2: #f0efea;
+  --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #7a7974;
+  --border: rgba(11,11,11,0.10); --grid: #e1e0d9; --accent: #2a78d6;
+  --good: #0ca30c; --warning: #fab219; --serious: #ec835a; --critical: #d03b3b; --neutral: #9a9890;
+  --good-ink: #006300;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --surface-0: #121211; --surface-1: #1a1a19; --surface-2: #242422;
+    --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #8f8e86;
+    --border: rgba(255,255,255,0.10); --grid: #2c2c2a; --accent: #3987e5; --good-ink: #0ca30c;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface-0: #121211; --surface-1: #1a1a19; --surface-2: #242422;
+  --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #8f8e86;
+  --border: rgba(255,255,255,0.10); --grid: #2c2c2a; --accent: #3987e5; --good-ink: #0ca30c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--surface-0); color: var(--text-primary);
+       font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 16px;
+         background: var(--surface-1); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 2; }
+header h1 { font-size: 17px; margin: 0 12px 0 0; }
+main { max-width: 1280px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+section { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+section h2 { font-size: 15px; margin: 0 0 10px; }
+.grid2 { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.tiles { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.tile { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; }
+.tile .v { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tile .l { color: var(--text-secondary); font-size: 12px; }
+.scroll { overflow-x: auto; max-height: 460px; overflow-y: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--text-secondary); font-weight: 600; position: sticky; top: 0; background: var(--surface-1); }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.pill { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px; font-size: 12px;
+        background: var(--surface-2); color: var(--text-primary); white-space: nowrap; }
+.pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--neutral)); }
+.muted { color: var(--text-muted); }
+.small { font-size: 12px; }
+button, select, input, textarea { font: inherit; color: var(--text-primary); background: var(--surface-2);
+       border: 1px solid var(--border); border-radius: 6px; padding: 5px 9px; }
+button { cursor: pointer; }
+button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+button.danger { background: var(--critical); color: #fff; border-color: transparent; }
+.status-big { font-size: 22px; font-weight: 700; }
+.bars { display: grid; gap: 6px; }
+.bar-row { display: grid; grid-template-columns: 90px 1fr 36px; gap: 8px; align-items: center; }
+.bar-track { height: 14px; border-radius: 4px; background: var(--surface-2); }
+.bar { height: 14px; border-radius: 4px; min-width: 2px; }
+.approval { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 10px; background: var(--surface-2); }
+.approval .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.approval textarea { width: 100%; min-height: 40px; }
+details summary { cursor: pointer; color: var(--text-secondary); }
+pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; margin: 4px 0; }
+.wave { border-left: 3px solid var(--dot, var(--neutral)); padding: 4px 10px; margin-bottom: 8px; }
+a { color: var(--accent); }
+.note { font-size: 12px; color: var(--text-muted); }
+@media (max-width: 640px) { header h1 { width: 100%; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Bank merger control plane</h1>
+  <label>Merger <select id="merger"></select></label>
+  <label>Scenario <select id="scenario">
+    <option>demo</option><option>happy</option><option>exceptions</option><option>rollback</option>
+    <option>transient</option><option>unsafe</option></select></label>
+  <label>Approvals <select id="approvalMode"><option value="interactive">wait for people (here)</option>
+    <option value="auto">scripted (demo only)</option></select></label>
+  <button class="primary" id="start">Start local run</button>
+  <input id="key" type="password" placeholder="control key (if set)" size="16" aria-label="control key">
+  <span id="orch" class="note"></span>
+  <button id="theme" title="toggle theme">◐</button>
+</header>
+<main>
+  <section>
+    <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:baseline;justify-content:space-between">
+      <div><div class="muted small">Final merger status</div><div id="final" class="status-big">-</div></div>
+      <div class="small" id="downloads"></div>
+    </div>
+    <div id="headline" class="small" style="margin-top:8px"></div>
+    <div class="tiles" id="tiles" style="margin-top:12px"></div>
+  </section>
+
+  <section id="pendingBox"><h2>Pending approvals <span class="note">(the workflow is paused until someone decides)</span></h2><div id="pending" class="muted">none</div></section>
+
+  <div class="grid2">
+    <section><h2>Acquirer inventory</h2><div class="scroll" id="invA"></div></section>
+    <section><h2>Acquired bank inventory</h2><div class="scroll" id="invB"></div></section>
+  </div>
+
+  <div class="grid2">
+    <section><h2>Capability comparison (overlaps)</h2><div class="scroll" id="comparison"></div></section>
+    <section><h2>Risk distribution of acquired systems</h2><div id="riskBars" class="bars"></div>
+      <h2 style="margin-top:14px">Who decided</h2><div id="deciderBars" class="bars"></div></section>
+  </div>
+
+  <section><h2>Recommendations (KEEP / REPLACE / MIGRATE)</h2><div class="scroll" id="recs"></div></section>
+  <section><h2>Migration plan and waves</h2><div id="waves"></div><div id="retained" class="small"></div></section>
+  <div class="grid2">
+    <section><h2>Self-healing</h2><div class="scroll" id="heals"></div></section>
+    <section><h2>Reconciliation</h2><div class="scroll" id="recon"></div></section>
+  </div>
+  <section><h2>Open / accepted discrepancies</h2><div class="scroll" id="disc"></div></section>
+  <div class="grid2">
+    <section><h2>Approval history</h2><div class="scroll" id="approvals"></div></section>
+    <section><h2>Rollback history</h2><div class="scroll" id="rollbacks"></div></section>
+  </div>
+  <section><h2>Workflow executions</h2><div class="scroll" id="execs"></div></section>
+  <section><h2>Dependency graph (Mermaid source)</h2><details><summary>show</summary><pre id="mermaid"></pre></details></section>
+  <section><h2>Audit trail</h2><div class="scroll" id="audit"></div></section>
+  <section><h2>LLM usage</h2><div id="llm" class="small"></div></section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const TONE = {LOW:"good", MEDIUM:"warning", HIGH:"critical", COMPLETED:"good", COMPLETED_WITH_EXCEPTIONS:"warning",
+  BLOCKED:"serious", ROLLED_BACK:"serious", FAILED:"critical", CLOSED:"good", CLOSED_WITH_EXCEPTIONS:"warning",
+  MIGRATED:"good", RECOVERED:"good", FALLBACK:"serious", ESCALATED:"critical", ROLLBACK_INCOMPLETE:"critical",
+  APPROVED:"good", REJECTED:"critical", TIMED_OUT:"critical", PENDING:"warning", MATCHED:"good", FIXED:"good",
+  NEEDS_REPAIR:"warning", EXCEPTIONS:"critical", EXCEPTION:"critical", ACCEPTED:"warning", IN_PROGRESS:"warning",
+  AWAITING_APPROVAL:"warning", RUNNING:"warning"};
+const pill = (s) => `<span class="pill" style="--dot:var(--${TONE[s] || "neutral"})">${esc(s)}</span>`;
+function table(rows, cols) {
+  if (!rows || !rows.length) return '<span class="muted">none yet</span>';
+  return `<table><thead><tr>${cols.map(c => `<th>${esc(c[0])}</th>`).join("")}</tr></thead><tbody>${
+    rows.map(r => `<tr>${cols.map(c => { const v = c[1](r); return `<td class="${c[2]||""}">${v}</td>`; }).join("")}</tr>`).join("")
+  }</tbody></table>`;
+}
+function bars(el, counts, order) {
+  const total = Object.values(counts).reduce((a, b) => a + b, 0) || 1;
+  const keys = order || Object.keys(counts);
+  el.innerHTML = keys.filter(k => counts[k] !== undefined).map(k =>
+    `<div class="bar-row" title="${esc(k)}: ${counts[k]} of ${total}"><span class="small">${pill(k)}</span>
+     <div class="bar-track"><div class="bar" style="width:${(100 * counts[k] / total).toFixed(1)}%;background:var(--${TONE[k]||"accent"})"></div></div>
+     <span class="small" style="text-align:right">${counts[k]}</span></div>`).join("") || '<span class="muted">no data</span>';
+}
+const headers = () => { const k = $("key").value || localStorage.getItem("ck") || ""; return k ? {"X-Control-Key": k, "Content-Type": "application/json"} : {"Content-Type": "application/json"}; };
+let current = null, busy = false;
+
+async function loadMergers() {
+  const r = await (await fetch("/api/mergers")).json();
+  $("orch").textContent = `orchestrator: ${r.orchestrator}`;
+  $("merger").innerHTML = r.mergers.map(m => `<option value="${esc(m.merger_id)}">${esc(m.merger_id)} - ${esc(m.final_status || m.status)}</option>`).join("");
+  if (current) $("merger").value = current;
+  current = $("merger").value;
+}
+
+async function refresh() {
+  if (!current || busy) return;
+  busy = true;
+  try {
+    const rep = await (await fetch(`/api/mergers/${current}/report`)).json();
+    render(rep);
+    const ap = await (await fetch(`/api/mergers/${current}/approvals?status=PENDING`)).json();
+    renderPending(ap.approvals);
+  } catch (e) { console.warn(e); } finally { busy = false; }
+}
+
+function render(rep) {
+  const m = rep.merger || {};
+  $("final").innerHTML = rep.final_status ? pill(rep.final_status) : '<span class="muted">not started</span>';
+  $("headline").innerHTML = (rep.summary?.headline || []).map(h => `<div>${esc(h)}</div>`).join("");
+  const s = rep.summary?.metrics || {};
+  const recs = s.recommendations || {};
+  $("tiles").innerHTML = [["Systems assessed", s.systems], ["KEEP", recs.KEEP || 0], ["REPLACE", recs.REPLACE || 0], ["MIGRATE", recs.MIGRATE || 0],
+    ["Waves", s.waves], ["Approvals", s.approvals], ["Self-heal attempts", s.heals], ["Recon runs", s.recon_runs],
+    ["Open discrepancies", s.open_discrepancies], ["Rollbacks", s.rollbacks], ["Workflow runs", s.workflow_executions]]
+    .map(([l, v]) => `<div class="tile"><div class="v">${v ?? 0}</div><div class="l">${esc(l)}</div></div>`).join("");
+  $("downloads").innerHTML = `Download: <a href="/api/mergers/${current}/report.json">JSON</a> · <a href="/api/mergers/${current}/report.md">Markdown</a> · ` +
+    ["recommendations", "waves", "approvals", "execution", "self_healing", "unresolved_discrepancies", "audit_trail"].map(x =>
+      `<a href="/api/mergers/${current}/report/${x}.csv">${x}.csv</a>`).join(" · ");
+  const inv = rep.inventory || [];
+  const invCols = [["System", r => `<b>${esc(r.system_id)}</b><div class="small muted">${esc(r.name)}</div>`],
+    ["Capability", r => `${esc(r.capability || "?")}<div class="small muted">${esc(r.capability_source)}</div>`],
+    ["Type", r => esc(r.type)], ["Criticality", r => esc(r.criticality) + (r.is_core ? " · core" : "")],
+    ["Interfaces", r => esc((r.interfaces || []).join(", "))],
+    ["Tech", r => esc((r.technology || []).map(t => `${t.product} ${t.version}`).join(", "))]];
+  $("invA").innerHTML = table(inv.filter(x => x.side === "acquirer"), invCols);
+  $("invB").innerHTML = table(inv.filter(x => x.side === "acquired"), invCols);
+  $("comparison").innerHTML = table(rep.comparison, [["Capability", r => esc(r.capability)], ["Acquirer", r => esc(r.acquirer.join("; ") || "-")],
+    ["Acquired", r => esc(r.acquired.join("; ") || "-")], ["Overlap", r => r.overlap ? "yes" : "no"]]);
+  bars($("riskBars"), rep.risk?.distribution || {}, ["LOW", "MEDIUM", "HIGH"]);
+  bars($("deciderBars"), rep.risk?.by_decider || {});
+  $("recs").innerHTML = table((rep.recommendations || []).filter(r => r.bank_id === m.acquired_bank_id), [
+    ["System", r => `<b>${esc(r.system_id)}</b>`], ["Decision", r => `<b>${esc(r.recommendation)}</b>`], ["Risk", r => pill(r.risk_level)],
+    ["Score", r => r.risk_score, "num"], ["Confidence", r => (r.confidence ?? 0).toFixed(2), "num"], ["Decided by", r => esc(r.decided_by) + (r.mandatory_rule_id ? ` (${esc(r.mandatory_rule_id)})` : "")],
+    ["Approvals", r => esc((r.required_approvals || []).join(", "))], ["Wave", r => r.recommended_wave ?? "-", "num"],
+    ["Reasoning", r => `<details><summary>${esc((r.reasoning || [])[0] || "").slice(0, 70)}</summary><pre>${esc((r.reasoning || []).join("\n"))}</pre></details>`]]);
+  $("waves").innerHTML = (rep.waves || []).map(w => `<div class="wave" style="--dot:var(--${TONE[w.status] || "neutral"})">
+      <b>Wave ${w.wave_number}</b> ${esc(w.name)} ${pill(w.status)} <span class="small muted">risk ${esc(w.risk_level)} · reconcile ${esc((w.reconcile_entities || []).join(", ") || "-")}</span>
+      <div class="small">${w.items.map(i => `${esc(i.system_id)} ${esc(i.action)} ${pill(i.status)}`).join(" &nbsp; ")}</div>
+      ${w.outcome ? `<div class="small muted">${esc(w.outcome)}</div>` : ""}</div>`).join("") || '<span class="muted">no plan yet</span>';
+  $("retained").innerHTML = (rep.plan?.retained || []).map(r => `<div>Retained: <b>${esc(r.system_id)}</b> - ${esc(r.reason)}</div>`).join("");
+  $("heals").innerHTML = table(rep.self_healing, [["Item", r => esc((r.item_id || "").split("-v1-").pop())], ["Error", r => esc(r.error_code)],
+    ["Class", r => esc(r.error_class)], ["By", r => esc(r.classified_by)], ["Action", r => esc(r.action)], ["Outcome", r => pill(r.outcome)]]);
+  $("recon").innerHTML = table(rep.reconciliation, [["Run", r => esc(r.run_id.slice(6, 14))], ["Wave", r => r.wave_number ?? "-"], ["Status", r => pill(r.status)],
+    ["Control totals (source vs target)", r => esc(Object.entries(r.control_totals || {}).map(([e, t]) => `${e} ${t.sourceCount}/${t.targetCount}`).join(", "))]]);
+  $("disc").innerHTML = table([...(rep.unresolved_discrepancies || []), ...(rep.accepted_exceptions || [])], [["Entity", r => esc(r.entity)],
+    ["Key", r => esc(r.business_key)], ["Type", r => esc(r.discrepancy_type)], ["Field", r => esc(r.field || "")], ["Class", r => esc(r.classification)],
+    ["Status", r => pill(r.status)], ["Explanation", r => `<span class="small">${esc(r.explanation || "")}</span>`]]);
+  $("approvals").innerHTML = table(rep.approvals, [["Approval", r => esc(r.title)], ["Group", r => esc(r.approval_group)], ["Status", r => pill(r.status)],
+    ["By", r => esc(r.decided_by || "")], ["Comment", r => esc(r.decision_comment || "")], ["Channel", r => esc(r.channel || "")], ["At", r => esc((r.decided_at || "").slice(0, 19))]]);
+  $("rollbacks").innerHTML = table(rep.rollbacks, [["Wave", r => esc(r.wave_id)], ["Status", r => pill(r.status)], ["By", r => esc(r.decided_by)],
+    ["Rows removed", r => esc(JSON.stringify(r.records_removed))], ["Verified", r => r.verified ? "yes" : "no"]]);
+  $("execs").innerHTML = table((rep.workflow_executions || []).slice().reverse(), [["Workflow", r => esc(r.workflow_name)], ["Engine", r => esc(r.engine)],
+    ["Status", r => pill(r.status)], ["Result", r => r.output_status ? pill(r.output_status) : ""], ["Tasks", r => r.task_count, "num"],
+    ["Started", r => esc((r.started_at || "").slice(11, 19))], ["Id", r => `<span class="small muted">${esc(r.execution_id.slice(0, 8))}</span>`]]);
+  $("mermaid").textContent = rep.dependency_graph?.mermaid || "";
+  $("audit").innerHTML = table((rep.audit_trail || []).slice(-150).reverse(), [["At", r => esc((r.created_at || "").slice(11, 19))], ["Event", r => esc(r.event_type)],
+    ["Actor", r => esc(r.actor)], ["Subject", r => `<span class="small">${esc(r.subject || "")}</span>`]]);
+  const l = rep.llm_usage || {};
+  $("llm").innerHTML = `${l.calls || 0} calls · providers ${esc(JSON.stringify(l.by_provider || {}))} · tokens in ${l.input_tokens || 0} / out ${l.output_tokens || 0} · cost $${l.cost_usd || 0}`;
+}
+
+function renderPending(list) {
+  if (!list.length) { $("pending").innerHTML = '<span class="muted">none</span>'; return; }
+  $("pending").innerHTML = list.map(a => `<div class="approval" data-id="${esc(a.approval_id)}">
+    <b>${esc(a.title)}</b> ${pill("PENDING")} <span class="small muted">group ${esc(a.approval_group)}${a.escalation_level ? ` · escalated x${a.escalation_level}` : ""} · due ${esc((a.due_at || "").slice(0, 16))}</span>
+    <details><summary>details</summary><pre>${esc(JSON.stringify(a.details, null, 1))}</pre></details>
+    <div class="row"><label class="small">Approver <select class="by">${a.eligible_approvers.map(p => `<option>${esc(p)}</option>`).join("")}</select></label></div>
+    <textarea class="comment" placeholder="comment (recorded with your decision)"></textarea>
+    ${a.subject_type === "ARCHITECTURE_REVIEW" ? `<textarea class="edits" placeholder='optional edits, e.g. [{"system_id":"B-ACH","action":"KEEP"}] or [{"system_id":"B-LOS","min_wave":5}]'></textarea>` : ""}
+    <div class="row"><button class="primary" data-ok="1">Approve</button><button class="danger" data-ok="0">Reject</button></div></div>`).join("");
+  document.querySelectorAll(".approval button").forEach(b => b.onclick = async () => {
+    const box = b.closest(".approval"); let edits = [];
+    const e = box.querySelector(".edits");
+    if (e && e.value.trim()) { try { edits = JSON.parse(e.value); } catch { alert("edits must be JSON"); return; } }
+    const r = await fetch(`/api/mergers/${current}/approvals/${encodeURIComponent(box.dataset.id)}/decision`, {method: "POST", headers: headers(),
+      body: JSON.stringify({approved: b.dataset.ok === "1", by: box.querySelector(".by").value, comment: box.querySelector(".comment").value, edits})});
+    if (!r.ok) alert(await r.text());
+    refresh();
+  });
+}
+
+$("merger").onchange = () => { current = $("merger").value; refresh(); };
+$("key").onchange = () => { try { localStorage.setItem("ck", $("key").value); } catch {} };
+$("theme").onclick = () => { const r = document.documentElement; const dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  r.dataset.theme = dark ? "light" : "dark"; };
+$("start").onclick = async () => {
+  const r = await fetch(`/api/mergers/${current}/runs`, {method: "POST", headers: headers(),
+    body: JSON.stringify({scenario: $("scenario").value, approvals: $("approvalMode").value})});
+  if (!r.ok) alert(await r.text()); else setTimeout(refresh, 800);
+};
+try { $("key").value = localStorage.getItem("ck") || ""; } catch {}
+loadMergers().then(refresh);
+setInterval(() => { refresh(); }, 3000);
+setInterval(loadMergers, 15000);
+</script>
+</body>
+</html>

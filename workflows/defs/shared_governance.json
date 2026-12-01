@@ -1,6 +1,6 @@
 {
   "name": "shared_governance",
-  "description": "Shared: check the plan against policy and get a sign-off when the risk needs one.",
+  "description": "Shared governance: deterministic policies decide AUTO / APPROVE / REJECT; APPROVE pauses on a HUMAN sign-off (with an optional, non-binding LLM briefing); the decision and approver are recorded.",
   "version": 1,
   "schemaVersion": 2,
   "ownerEmail": "orkes-poc@example.com",
@@ -12,33 +12,90 @@
   ],
   "tasks": [
     {
-      "name": "shared_policy_check",
-      "taskReferenceName": "policy_check",
+      "name": "governance_evaluate",
+      "taskReferenceName": "evaluate",
       "type": "SIMPLE",
       "inputParameters": {
         "correlationId": "${workflow.input.correlationId}",
-        "plan": "${workflow.input.payload.plan}"
+        "planId": "${workflow.input.payload.planId}"
       }
     },
     {
-      "name": "sign_off_gate",
-      "taskReferenceName": "sign_off_gate",
+      "name": "verdict_route",
+      "taskReferenceName": "verdict_route",
       "type": "SWITCH",
       "evaluatorType": "graaljs",
-      "expression": "(function(){ return ($.context.autoApprove === true || $.verdict !== 'NEEDS_SIGN_OFF') ? 'auto' : 'manual'; })()",
+      "expression": "(function(){ return $.v; })()",
       "inputParameters": {
-        "context": "${workflow.input.context}",
-        "verdict": "${policy_check.output.verdict}"
+        "v": "${evaluate.output.verdict}"
       },
       "decisionCases": {
-        "manual": [
+        "APPROVE": [
           {
-            "name": "sign_off_wait",
-            "taskReferenceName": "sign_off_wait",
-            "type": "WAIT",
+            "name": "governance_summarize_evidence",
+            "taskReferenceName": "summarize",
+            "type": "SIMPLE",
             "inputParameters": {
-              "approvalTitle": "Sign off the merger plan",
-              "details": "${policy_check.output.findings}"
+              "correlationId": "${workflow.input.correlationId}",
+              "findings": "${evaluate.output.findings}",
+              "planSummary": "${evaluate.output.planSummary}"
+            }
+          },
+          {
+            "name": "governance_open_approval",
+            "taskReferenceName": "sign_off_open",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "subjectType": "PLAN",
+              "subjectId": "${workflow.input.payload.planId}",
+              "group": "${evaluate.output.group}",
+              "title": "Program sign-off: approve the migration plan",
+              "details": {
+                "findings": "${evaluate.output.findings}",
+                "briefing": "${summarize.output}",
+                "plan": "${evaluate.output.planSummary}"
+              },
+              "taskRef": "sign_off_human",
+              "workflowName": "shared_governance"
+            }
+          },
+          {
+            "name": "sign_off_human",
+            "taskReferenceName": "sign_off_human",
+            "type": "HUMAN",
+            "inputParameters": {
+              "approvalId": "${sign_off_open.output.approvalId}",
+              "approvalGroup": "${sign_off_open.output.group}",
+              "assignees": "${sign_off_open.output.assignees}",
+              "title": "Program sign-off: approve the migration plan",
+              "details": {
+                "findings": "${evaluate.output.findings}",
+                "briefing": "${summarize.output}",
+                "plan": "${evaluate.output.planSummary}"
+              },
+              "escalationChain": "${sign_off_open.output.escalationChain}",
+              "dueAt": "${sign_off_open.output.dueAt}",
+              "__humanTaskDefinition": {
+                "assignmentCompletionStrategy": "LEAVE_OPEN",
+                "assignments": [],
+                "userFormTemplate": {
+                  "name": "merger_approval",
+                  "version": 1
+                },
+                "taskTriggers": [],
+                "displayName": "Program sign-off: approve the migration plan"
+              }
+            }
+          },
+          {
+            "name": "governance_record_decision",
+            "taskReferenceName": "sign_off_record",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "approvalId": "${sign_off_open.output.approvalId}",
+              "human": "${sign_off_human.output}"
             }
           }
         ]
@@ -46,40 +103,27 @@
       "defaultCase": []
     },
     {
-      "name": "sign_off",
-      "taskReferenceName": "sign_off",
-      "type": "INLINE",
+      "name": "governance_decide",
+      "taskReferenceName": "decide",
+      "type": "SIMPLE",
       "inputParameters": {
-        "evaluatorType": "graaljs",
-        "expression": "(function(){ \n        if ($.context.autoApprove === true || $.verdict !== 'NEEDS_SIGN_OFF') return {approved: true, by: 'auto', comment: ''};\n        var w = $.wait || {};\n        return {approved: w.approved === true, by: w.by || 'unknown', comment: w.comment || ''}; })()",
-        "context": "${workflow.input.context}",
-        "wait": "${sign_off_wait.output}",
-        "verdict": "${policy_check.output.verdict}"
-      }
-    },
-    {
-      "name": "decision",
-      "taskReferenceName": "decision",
-      "type": "INLINE",
-      "inputParameters": {
-        "evaluatorType": "graaljs",
-        "expression": "(function(){  return {status: ($.verdict !== 'BLOCKED' && $.signOff.approved) ? 'APPROVED' : 'REJECTED', risk: $.risk, evidence: $.findings.concat(['Sign-off: ' + ($.verdict === 'NEEDS_SIGN_OFF' ? ($.signOff.approved ? 'approved by ' + $.signOff.by : 'rejected by ' + $.signOff.by) : 'not needed')]),\n        recommendedAction: {type: 'NONE'}, correlationId: $.correlationId}; })()",
         "correlationId": "${workflow.input.correlationId}",
-        "verdict": "${policy_check.output.verdict}",
-        "findings": "${policy_check.output.findings}",
-        "risk": "${policy_check.output.risk}",
-        "signOff": "${sign_off.output.result}"
+        "planId": "${workflow.input.payload.planId}",
+        "evaluation": "${evaluate.output}",
+        "approval": "${sign_off_record.output}"
       }
     }
   ],
   "outputParameters": {
-    "status": "${decision.output.result.status}",
-    "recommendedAction": "${decision.output.result.recommendedAction}",
-    "risk": "${decision.output.result.risk}",
-    "evidence": "${decision.output.result.evidence}",
-    "correlationId": "${decision.output.result.correlationId}"
+    "status": "${decide.output.status}",
+    "recommendedAction": "${decide.output.recommendedAction}",
+    "risk": "${decide.output.risk}",
+    "evidence": "${decide.output.evidence}",
+    "correlationId": "${decide.output.correlationId}"
   },
   "restartable": true,
   "timeoutPolicy": "ALERT_ONLY",
-  "timeoutSeconds": 0
+  "timeoutSeconds": 0,
+  "variables": {},
+  "failureWorkflow": "failure_to_event"
 }

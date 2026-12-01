@@ -1,0 +1,181 @@
+# Merger mrg-077: Bank C (acquirer) absorbs Bank D (acquired).
+#
+# Second merger, set up by configuration only: same twelve workflows, same
+# workers, same rules file. What differs is in this file and in
+# config/mappings/bank_d_to_bank_c.yaml (US date format, DDA/SAV/CD codes,
+# a safe-deposit system with no acquirer equivalent, wave size 3, sign-off
+# only for HIGH-risk plans, a smaller auto-fix limit).
+
+merger:
+  id: mrg-077
+  name: Bank C acquires Bank D (second merger)
+  acquirer: bank_c
+  target: bank_d
+
+banks:
+  bank_c:
+    display_name: Bank C (acquirer)
+    role: acquirer
+    schema_family: modern
+    api_base_url: ${BANK_C_API_URL:-http://127.0.0.1:8103/bank-c}
+    api_key: ${BANK_C_API_KEY}
+    database_url: ${BANK_C_DATABASE_URL}
+    seed_profile: bank_c
+  bank_d:
+    display_name: Bank D (acquired)
+    role: acquired
+    schema_family: legacy
+    api_base_url: ${BANK_D_API_URL:-http://127.0.0.1:8104/bank-d}
+    api_key: ${BANK_D_API_KEY}
+    database_url: ${BANK_D_DATABASE_URL}
+    seed_profile: bank_d
+
+control_plane:
+  database_url: ${MERGER_DATABASE_URL}
+
+rules_file: ../rules.yaml
+mappings_file: ../mappings/bank_d_to_bank_c.yaml
+
+inventory:
+  sources:
+    bank_c: api
+    bank_d: api
+  required_metadata: [capability, criticality, owner, hosting]
+  # Capability taxonomy. A system without a capability is tagged by keyword
+  # first; only if no keyword matches is the LLM asked (poc2_tag_capabilities).
+  capabilities:
+    core_banking:        {keywords: [core, ledger, deposit system], stateless: false}
+    customer_management: {keywords: [customer master, cif, crm, mdm], stateless: false}
+    loan_origination:    {keywords: [loan, lending, origination], stateless: false}
+    online_banking:      {keywords: [online, portal, digital banking], stateless: false}
+    bill_pay:            {keywords: [bill-pay, bill pay, billpay], stateless: false}
+    card_processing:     {keywords: [card], stateless: false}
+    ach_payments:        {keywords: [ach, nacha], stateless: false}
+    wire_transfers:      {keywords: [wire, swift, fedwire], stateless: false}
+    aml_compliance:      {keywords: [aml, sanctions, bsa], stateless: false}
+    identity:            {keywords: [directory, identity, sso, ldap], stateless: true}
+    network:             {keywords: [vpn, wan, network], stateless: true}
+    certificates:        {keywords: [certificate, pki, tls], stateless: true}
+    monitoring:          {keywords: [syslog, logging, monitoring, siem], stateless: true}
+    hosting:             {keywords: [vmware, kubernetes, hosting, cluster], stateless: true}
+    safe_deposit:        {keywords: [safe deposit], stateless: false}
+
+assessment:
+  review_below_confidence: 0.70     # agent confidence under this -> architecture review
+  risk_weights:                     # deterministic risk score, 0-100 (backend/rules.py)
+    criticality: {critical: 30, high: 20, medium: 10, low: 0}
+    core_linked: 15
+    per_dependency: 4
+    max_dependency_points: 16
+    interface_mismatch: 10
+    database_platform_change: 8
+    mapping_gap: 20                 # multiplied by the share of unmapped required fields
+    unresolved_dependency: 25
+    regulatory: 8
+    data_volume_per_1000_records: 2
+    max_data_volume_points: 8
+  risk_thresholds:
+    medium: 35                      # score >= 35 -> MEDIUM
+    high: 65                        # score >= 65 -> HIGH
+  effort_days:                      # rough cost/effort estimate per item kind
+    DATA: 15
+    INTEGRATION: 5
+    PLATFORM: 3
+
+migration:
+  strategy: dependency_ordered
+  wave_size: 3
+  require_change_board: true
+  allow_fallback: true
+  enforce_cutover_window: false     # demo runs any time; set true to enforce windows below
+  cutover_windows:
+    - {days: [SAT], start: "01:00", end: "05:00", timezone: America/New_York}
+  page_size: 100                    # records per ingest call
+  plan_sign_off_at_or_above: HIGH
+  max_high_risk_per_wave: 3
+
+approvals:
+  timeout_minutes: 1440
+  groups:
+    architecture-review: {members: [alice.architect, raj.architect], escalate_to: cto-office}
+    change-board:        {members: [carol.cab, dev.cab], escalate_to: cio-office}
+    program-owner:       {members: [prem.owner], escalate_to: cio-office}
+    data-governance:     {members: [dana.data], escalate_to: cdo-office}
+    compliance:          {members: [cora.compliance], escalate_to: cco-office}
+    on-call-integration: {members: [oscar.oncall, olga.oncall], escalate_to: it-director}
+    recon-team:          {members: [rita.recon], escalate_to: cfo-office}
+    cto-office:          {members: [cto]}
+    cio-office:          {members: [cio]}
+    cdo-office:          {members: [cdo]}
+    cco-office:          {members: [cco]}
+    it-director:         {members: [it.director]}
+    cfo-office:          {members: [cfo]}
+
+retry_policies:
+  orkes_task: {retry_count: 2, retry_logic: EXPONENTIAL_BACKOFF, retry_delay_seconds: 2}
+  bank_api: {timeout_seconds: 10}
+  self_heal: {transient_max_attempts: 3, backoff_seconds: 0.2}
+
+self_heal:
+  allow_llm_diagnosis: true
+  llm_min_confidence: 0.75
+  # The only actions POC 5 may take. The LLM can only pick from this list.
+  safe_actions: [RETRY, REFRESH_CREDENTIAL, REPOINT_ENDPOINT, REPLAY_RECORDS]
+  approval_required_actions: [APPLY_MAPPING, FALLBACK]
+  secret_refs:                      # credential refresh reads these (Orkes secrets in the cluster)
+    INT-D-BILLPAY: ${INT_D_BILLPAY_CLIENT_SECRET}
+  on_call_group: on-call-integration
+
+reconciliation:
+  entities: [customers, accounts, balances, transactions, loans]
+  batch_size: 200
+  amount_tolerance: 0.00
+  auto_fix_limit: 100
+  max_repair_rounds: 3
+  exceptions_to: recon-team
+  auto_correctable_fields: [email, segment, description]
+
+rollback:
+  strategy: tagged_batch_removal_with_archive
+  require_human_decision: true
+  restore_routes: true
+  verify_after_rollback: true
+
+exception_handling:
+  failure_webhook_url: ""
+  escalation_group: on-call-integration
+  never_retrigger: [poc1_orchestrator, failure_to_event]
+
+llm:
+  provider: ${LLM_PROVIDER:-none}   # none | openai | anthropic | stub (tests only)
+  model: ${LLM_MODEL:-}
+  base_url: ${LLM_BASE_URL:-}
+  api_key: ${LLM_API_KEY:-}
+  timeout_seconds: 30
+  max_retries: 2
+  temperature: 0
+  max_output_tokens: 1200
+  price_per_million_tokens:         # USD; set to your provider's prices to get cost in reports
+    input: ${LLM_PRICE_INPUT:-0}
+    output: ${LLM_PRICE_OUTPUT:-0}
+  use_for:
+    capability_tagging: true
+    capability_assessment: true
+    event_routing: true
+    failure_diagnosis: true
+    discrepancy_explanation: true
+    governance_summary: true
+
+agent:
+  framework: langgraph
+  max_reasoning_iterations: 3       # reason -> validate attempts before deterministic fallback
+  langgraph_recursion_limit: 25     # hard stop on graph steps (safety net, never the normal exit)
+
+evaluation:
+  benchmark: agents/evaluation/benchmark.yaml
+  repetitions: 3
+
+audit:
+  enabled: true
+  log_llm_prompts: false
+  retention_days: 2555

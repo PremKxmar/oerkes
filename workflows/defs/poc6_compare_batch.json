@@ -1,6 +1,6 @@
 {
   "name": "poc6_compare_batch",
-  "description": "POC 6: compare one entity (accounts, balances, ...) between the banks.",
+  "description": "POC 6: fetch one key-range batch from the old core (mapped to the acquirer's codes and formats) and from the new core in parallel, match by business key, compare fields, counts and totals.",
   "version": 1,
   "schemaVersion": 2,
   "ownerEmail": "orkes-poc@example.com",
@@ -12,25 +12,78 @@
   ],
   "tasks": [
     {
-      "name": "poc6_compare_entity",
-      "taskReferenceName": "compare_entity",
+      "name": "fetch",
+      "taskReferenceName": "fetch",
+      "type": "FORK_JOIN",
+      "forkTasks": [
+        [
+          {
+            "name": "poc6_fetch_source",
+            "taskReferenceName": "fetch_source",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "batch": "${workflow.input.payload.batch}",
+              "sourceBank": "${workflow.input.payload.sourceBank}"
+            }
+          }
+        ],
+        [
+          {
+            "name": "poc6_fetch_target",
+            "taskReferenceName": "fetch_target",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "batch": "${workflow.input.payload.batch}",
+              "targetBank": "${workflow.input.payload.targetBank}"
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "name": "fetch_join",
+      "taskReferenceName": "fetch_join",
+      "type": "JOIN",
+      "joinOn": [
+        "fetch_source",
+        "fetch_target"
+      ]
+    },
+    {
+      "name": "poc6_compare_records",
+      "taskReferenceName": "compare",
       "type": "SIMPLE",
       "inputParameters": {
         "correlationId": "${workflow.input.correlationId}",
-        "entity": "${workflow.input.payload.entity}",
-        "sourceBank": "${workflow.input.payload.sourceBank}",
-        "targetBank": "${workflow.input.payload.targetBank}"
+        "batch": "${workflow.input.payload.batch}",
+        "source": "${fetch_source.output}",
+        "target": "${fetch_target.output}"
+      }
+    },
+    {
+      "name": "result",
+      "taskReferenceName": "result",
+      "type": "INLINE",
+      "inputParameters": {
+        "evaluatorType": "graaljs",
+        "expression": "(function(){ return {status: $.c.status, risk: $.c.mismatches > 0 ? 'MEDIUM' : 'LOW', evidence: [$.c.entity + ' batch ' + $.c.batchId + ': ' + $.c.mismatches + ' mismatches, source ' + $.c.controlTotals.sourceCount + ' vs target ' + $.c.controlTotals.targetCount], recommendedAction: {type: $.c.mismatches > 0 ? 'CLASSIFY' : 'NONE', batchId: $.c.batchId, mismatches: $.c.mismatches, controlTotals: $.c.controlTotals}, correlationId: $.correlationId}; })()",
+        "correlationId": "${workflow.input.correlationId}",
+        "c": "${compare.output}"
       }
     }
   ],
   "outputParameters": {
-    "status": "${compare_entity.output.status}",
-    "recommendedAction": "${compare_entity.output.recommendedAction}",
-    "risk": "${compare_entity.output.risk}",
-    "evidence": "${compare_entity.output.evidence}",
-    "correlationId": "${compare_entity.output.correlationId}"
+    "status": "${result.output.result.status}",
+    "recommendedAction": "${result.output.result.recommendedAction}",
+    "risk": "${result.output.result.risk}",
+    "evidence": "${result.output.result.evidence}",
+    "correlationId": "${result.output.result.correlationId}"
   },
   "restartable": true,
   "timeoutPolicy": "ALERT_ONLY",
-  "timeoutSeconds": 0
+  "timeoutSeconds": 0,
+  "variables": {},
+  "failureWorkflow": "failure_to_event"
 }

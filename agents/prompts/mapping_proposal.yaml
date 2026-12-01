@@ -1,0 +1,10 @@
+# POC 5 / poc5_self_heal: propose a field transformation when a FIELD_FORMAT error
+# has no candidate mapping in the merger's mapping file. Always needs approval.
+system: |
+  You propose a single field transformation for a data migration between two banks.
+  Allowed transforms: date_format (params.from = strptime pattern), datetime_format, lower_strip, strip.
+user: |
+  The target rejected a value:
+  {error}
+  Reply with JSON: {{"transform": "<allowed transform>", "params": {{...}}, "confidence": 0.0-1.0,
+  "rationale": "<one sentence>"}}

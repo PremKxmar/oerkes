@@ -5,3 +5,7 @@ __pycache__/
 .last_run
 *.pyc
 .DS_Store
+.pgdata/
+.pgdata-test/
+reports/runs/
+.vscode/

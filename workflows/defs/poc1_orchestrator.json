@@ -1,0 +1,471 @@
+{
+  "name": "poc1_orchestrator",
+  "description": "POC 1: receive merger, healing and reconciliation events; route them by deterministic playbook rules (LLM suggestion + human review for unknown events); run the sub-workflow; record and return the standard result and, for a merger, the final merger status.",
+  "version": 1,
+  "schemaVersion": 2,
+  "ownerEmail": "orkes-poc@example.com",
+  "inputParameters": [
+    "eventType",
+    "correlationId",
+    "context",
+    "payload"
+  ],
+  "tasks": [
+    {
+      "name": "poc1_receive_event",
+      "taskReferenceName": "receive",
+      "type": "SIMPLE",
+      "inputParameters": {
+        "correlationId": "${workflow.input.correlationId}",
+        "eventType": "${workflow.input.eventType}",
+        "context": "${workflow.input.context}",
+        "payload": "${workflow.input.payload}"
+      }
+    },
+    {
+      "name": "is_duplicate",
+      "taskReferenceName": "is_duplicate",
+      "type": "SWITCH",
+      "evaluatorType": "graaljs",
+      "expression": "(function(){ return $.dup ? 'dup' : 'new'; })()",
+      "inputParameters": {
+        "dup": "${receive.output.duplicate}"
+      },
+      "decisionCases": {
+        "dup": [
+          {
+            "name": "stop_duplicate",
+            "taskReferenceName": "stop_duplicate",
+            "type": "TERMINATE",
+            "inputParameters": {
+              "terminationStatus": "COMPLETED",
+              "terminationReason": "duplicate event",
+              "workflowOutput": {
+                "correlationId": "${workflow.input.correlationId}",
+                "status": "DUPLICATE_IGNORED",
+                "risk": "LOW",
+                "recommendedAction": {
+                  "type": "NONE"
+                },
+                "evidence": [
+                  "Event ${receive.output.eventId} was already processed"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "defaultCase": []
+    },
+    {
+      "name": "poc1_match_playbook",
+      "taskReferenceName": "match",
+      "type": "SIMPLE",
+      "inputParameters": {
+        "correlationId": "${workflow.input.correlationId}",
+        "eventType": "${receive.output.eventType}"
+      }
+    },
+    {
+      "name": "playbook_found",
+      "taskReferenceName": "playbook_found",
+      "type": "SWITCH",
+      "evaluatorType": "graaljs",
+      "expression": "(function(){ return $.matched ? 'found' : 'draft'; })()",
+      "inputParameters": {
+        "matched": "${match.output.matched}"
+      },
+      "decisionCases": {
+        "draft": [
+          {
+            "name": "poc1_suggest_playbook",
+            "taskReferenceName": "suggest",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "event": "${workflow.input}"
+            }
+          },
+          {
+            "name": "governance_open_approval",
+            "taskReferenceName": "playbook_review_open",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "subjectType": "PLAYBOOK",
+              "subjectId": "${receive.output.eventId}",
+              "group": "program-owner",
+              "title": "LLM-suggested playbook for an unknown event: review before it runs",
+              "details": {
+                "event": "${workflow.input.eventType}",
+                "suggestion": "${suggest.output}"
+              },
+              "taskRef": "playbook_review_human",
+              "workflowName": "poc1_orchestrator"
+            }
+          },
+          {
+            "name": "playbook_review_human",
+            "taskReferenceName": "playbook_review_human",
+            "type": "HUMAN",
+            "inputParameters": {
+              "approvalId": "${playbook_review_open.output.approvalId}",
+              "approvalGroup": "${playbook_review_open.output.group}",
+              "assignees": "${playbook_review_open.output.assignees}",
+              "title": "LLM-suggested playbook for an unknown event: review before it runs",
+              "details": {
+                "event": "${workflow.input.eventType}",
+                "suggestion": "${suggest.output}"
+              },
+              "escalationChain": "${playbook_review_open.output.escalationChain}",
+              "dueAt": "${playbook_review_open.output.dueAt}",
+              "__humanTaskDefinition": {
+                "assignmentCompletionStrategy": "LEAVE_OPEN",
+                "assignments": [],
+                "userFormTemplate": {
+                  "name": "merger_approval",
+                  "version": 1
+                },
+                "taskTriggers": [],
+                "displayName": "LLM-suggested playbook for an unknown event: review before it runs"
+              }
+            }
+          },
+          {
+            "name": "governance_record_decision",
+            "taskReferenceName": "playbook_review_record",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "approvalId": "${playbook_review_open.output.approvalId}",
+              "human": "${playbook_review_human.output}"
+            }
+          }
+        ]
+      },
+      "defaultCase": []
+    },
+    {
+      "name": "resolved_playbook",
+      "taskReferenceName": "resolved_playbook",
+      "type": "INLINE",
+      "inputParameters": {
+        "evaluatorType": "graaljs",
+        "expression": "(function(){ if ($.matched) return $.playbook; if ($.review && $.review.approved) return $.suggested; return 'MANUAL'; })()",
+        "matched": "${match.output.matched}",
+        "playbook": "${match.output.playbook}",
+        "suggested": "${suggest.output.playbook}",
+        "review": "${playbook_review_record.output}"
+      }
+    },
+    {
+      "name": "run_playbook",
+      "taskReferenceName": "run_playbook",
+      "type": "SWITCH",
+      "evaluatorType": "graaljs",
+      "expression": "(function(){ return $.p; })()",
+      "inputParameters": {
+        "p": "${resolved_playbook.output.result}"
+      },
+      "decisionCases": {
+        "MERGER_MIGRATION": [
+          {
+            "name": "poc2_stack_assessment",
+            "taskReferenceName": "assess",
+            "type": "SUB_WORKFLOW",
+            "subWorkflowParam": {
+              "name": "poc2_stack_assessment",
+              "version": 1
+            },
+            "inputParameters": {
+              "eventType": "STACK_ASSESSMENT_REQUEST",
+              "correlationId": "${workflow.input.correlationId}",
+              "context": "${workflow.input.context}",
+              "payload": {
+                "acquirer": "${workflow.input.payload.acquirer}",
+                "acquired": "${workflow.input.payload.acquired}"
+              }
+            }
+          },
+          {
+            "name": "plan_ready",
+            "taskReferenceName": "plan_ready",
+            "type": "SWITCH",
+            "evaluatorType": "graaljs",
+            "expression": "(function(){ return $.status === 'PLAN_READY' ? 'govern' : 'stop'; })()",
+            "inputParameters": {
+              "status": "${assess.output.status}"
+            },
+            "decisionCases": {
+              "govern": [
+                {
+                  "name": "shared_governance",
+                  "taskReferenceName": "govern",
+                  "type": "SUB_WORKFLOW",
+                  "subWorkflowParam": {
+                    "name": "shared_governance",
+                    "version": 1
+                  },
+                  "inputParameters": {
+                    "eventType": "GOVERNANCE_REVIEW",
+                    "correlationId": "${workflow.input.correlationId}",
+                    "context": "${workflow.input.context}",
+                    "payload": {
+                      "planId": "${assess.output.recommendedAction.planId}"
+                    }
+                  }
+                },
+                {
+                  "name": "plan_approved",
+                  "taskReferenceName": "plan_approved",
+                  "type": "SWITCH",
+                  "evaluatorType": "graaljs",
+                  "expression": "(function(){ return ($.status === 'APPROVED' || $.status === 'AUTO') ? 'run' : 'stop'; })()",
+                  "inputParameters": {
+                    "status": "${govern.output.status}"
+                  },
+                  "decisionCases": {
+                    "run": [
+                      {
+                        "name": "poc1_execute_plan",
+                        "taskReferenceName": "execute",
+                        "type": "SUB_WORKFLOW",
+                        "subWorkflowParam": {
+                          "name": "poc1_execute_plan",
+                          "version": 1
+                        },
+                        "inputParameters": {
+                          "eventType": "WAVE_PLAN_EXECUTE",
+                          "correlationId": "${workflow.input.correlationId}",
+                          "context": "${workflow.input.context}",
+                          "payload": {
+                            "planId": "${assess.output.recommendedAction.planId}"
+                          }
+                        },
+                        "optional": true
+                      }
+                    ]
+                  },
+                  "defaultCase": []
+                }
+              ]
+            },
+            "defaultCase": []
+          }
+        ],
+        "SELF_HEAL": [
+          {
+            "name": "poc5_self_heal",
+            "taskReferenceName": "heal",
+            "type": "SUB_WORKFLOW",
+            "subWorkflowParam": {
+              "name": "poc5_self_heal",
+              "version": 1
+            },
+            "inputParameters": {
+              "eventType": "INCIDENT",
+              "correlationId": "${workflow.input.correlationId}",
+              "context": "${workflow.input.context}",
+              "payload": {
+                "incident": "${workflow.input.payload.incident}"
+              }
+            }
+          }
+        ],
+        "RECONCILIATION": [
+          {
+            "name": "verify_and_repair",
+            "taskReferenceName": "recon",
+            "type": "SUB_WORKFLOW",
+            "subWorkflowParam": {
+              "name": "verify_and_repair",
+              "version": 1
+            },
+            "inputParameters": {
+              "eventType": "VERIFY_WAVE",
+              "correlationId": "${workflow.input.correlationId}",
+              "context": "${workflow.input.context}",
+              "payload": {
+                "entities": "${workflow.input.payload.entities}",
+                "sourceBank": "${workflow.input.payload.sourceBank}",
+                "targetBank": "${workflow.input.payload.targetBank}",
+                "waveNumber": "${workflow.input.payload.waveNumber}"
+              }
+            }
+          }
+        ],
+        "ROLLBACK": [
+          {
+            "name": "governance_open_approval",
+            "taskReferenceName": "rollback_request_open",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "subjectType": "ROLLBACK",
+              "subjectId": "${workflow.input.payload.waveId}",
+              "group": "change-board",
+              "title": "Rollback requested by event: approve to roll the wave back",
+              "details": "${workflow.input.payload}",
+              "taskRef": "rollback_request_human",
+              "workflowName": "poc1_orchestrator"
+            }
+          },
+          {
+            "name": "rollback_request_human",
+            "taskReferenceName": "rollback_request_human",
+            "type": "HUMAN",
+            "inputParameters": {
+              "approvalId": "${rollback_request_open.output.approvalId}",
+              "approvalGroup": "${rollback_request_open.output.group}",
+              "assignees": "${rollback_request_open.output.assignees}",
+              "title": "Rollback requested by event: approve to roll the wave back",
+              "details": "${workflow.input.payload}",
+              "escalationChain": "${rollback_request_open.output.escalationChain}",
+              "dueAt": "${rollback_request_open.output.dueAt}",
+              "__humanTaskDefinition": {
+                "assignmentCompletionStrategy": "LEAVE_OPEN",
+                "assignments": [],
+                "userFormTemplate": {
+                  "name": "merger_approval",
+                  "version": 1
+                },
+                "taskTriggers": [],
+                "displayName": "Rollback requested by event: approve to roll the wave back"
+              }
+            }
+          },
+          {
+            "name": "governance_record_decision",
+            "taskReferenceName": "rollback_request_record",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "approvalId": "${rollback_request_open.output.approvalId}",
+              "human": "${rollback_request_human.output}"
+            }
+          },
+          {
+            "name": "rollback_request_ok",
+            "taskReferenceName": "rollback_request_ok",
+            "type": "SWITCH",
+            "evaluatorType": "graaljs",
+            "expression": "(function(){ return $.ok ? 'go' : 'no'; })()",
+            "inputParameters": {
+              "ok": "${rollback_request_record.output.approved}"
+            },
+            "decisionCases": {
+              "go": [
+                {
+                  "name": "rollback_wave",
+                  "taskReferenceName": "rollback",
+                  "type": "SUB_WORKFLOW",
+                  "subWorkflowParam": {
+                    "name": "rollback_wave",
+                    "version": 1
+                  },
+                  "inputParameters": {
+                    "eventType": "ROLLBACK_REQUEST",
+                    "correlationId": "${workflow.input.correlationId}",
+                    "context": "${workflow.input.context}",
+                    "payload": {
+                      "waveId": "${workflow.input.payload.waveId}",
+                      "sourceBank": "${workflow.input.payload.sourceBank}",
+                      "targetBank": "${workflow.input.payload.targetBank}",
+                      "reason": "${workflow.input.payload.reason}",
+                      "decidedBy": "${rollback_request_record.output.by}"
+                    }
+                  }
+                }
+              ]
+            },
+            "defaultCase": []
+          }
+        ]
+      },
+      "defaultCase": [
+        {
+          "name": "governance_open_approval",
+          "taskReferenceName": "manual_handling_open",
+          "type": "SIMPLE",
+          "inputParameters": {
+            "correlationId": "${workflow.input.correlationId}",
+            "subjectType": "ESCALATION",
+            "subjectId": "${receive.output.eventId}",
+            "group": "on-call-integration",
+            "title": "Event has no playbook: handle it manually",
+            "details": "${workflow.input}",
+            "taskRef": "manual_handling_human",
+            "workflowName": "poc1_orchestrator"
+          }
+        },
+        {
+          "name": "manual_handling_human",
+          "taskReferenceName": "manual_handling_human",
+          "type": "HUMAN",
+          "inputParameters": {
+            "approvalId": "${manual_handling_open.output.approvalId}",
+            "approvalGroup": "${manual_handling_open.output.group}",
+            "assignees": "${manual_handling_open.output.assignees}",
+            "title": "Event has no playbook: handle it manually",
+            "details": "${workflow.input}",
+            "escalationChain": "${manual_handling_open.output.escalationChain}",
+            "dueAt": "${manual_handling_open.output.dueAt}",
+            "__humanTaskDefinition": {
+              "assignmentCompletionStrategy": "LEAVE_OPEN",
+              "assignments": [],
+              "userFormTemplate": {
+                "name": "merger_approval",
+                "version": 1
+              },
+              "taskTriggers": [],
+              "displayName": "Event has no playbook: handle it manually"
+            }
+          }
+        },
+        {
+          "name": "governance_record_decision",
+          "taskReferenceName": "manual_handling_record",
+          "type": "SIMPLE",
+          "inputParameters": {
+            "correlationId": "${workflow.input.correlationId}",
+            "approvalId": "${manual_handling_open.output.approvalId}",
+            "human": "${manual_handling_human.output}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "poc1_finalize",
+      "taskReferenceName": "finalize",
+      "type": "SIMPLE",
+      "inputParameters": {
+        "correlationId": "${workflow.input.correlationId}",
+        "eventId": "${receive.output.eventId}",
+        "eventType": "${receive.output.eventType}",
+        "playbook": "${resolved_playbook.output.result}",
+        "results": {
+          "assess": "${assess.output}",
+          "govern": "${govern.output}",
+          "execute": "${execute.output}",
+          "executeError": "${execute.reasonForIncompletion}",
+          "heal": "${heal.output}",
+          "recon": "${recon.output}",
+          "rollback": "${rollback.output}",
+          "manual": "${manual_handling_record.output}"
+        }
+      }
+    }
+  ],
+  "outputParameters": {
+    "status": "${finalize.output.status}",
+    "recommendedAction": "${finalize.output.recommendedAction}",
+    "risk": "${finalize.output.risk}",
+    "evidence": "${finalize.output.evidence}",
+    "correlationId": "${finalize.output.correlationId}"
+  },
+  "restartable": true,
+  "timeoutPolicy": "ALERT_ONLY",
+  "timeoutSeconds": 0,
+  "variables": {},
+  "failureWorkflow": "failure_to_event"
+}

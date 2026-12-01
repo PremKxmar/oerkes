@@ -2,26 +2,25 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "merger-poc/request.schema.json",
   "title": "Workflow input",
-  "description": "Every merger workflow takes this input. correlationId is the merger id and stays the same across all workflows of one merger.",
+  "description": "Every merger workflow takes this input (failure_to_event, started by Conductor as a failureWorkflow, is the exception). correlationId is the merger id and stays the same across all workflows of one merger.",
   "type": "object",
   "required": ["eventType", "correlationId", "context", "payload"],
   "properties": {
     "eventType": {
       "type": "string",
-      "enum": ["MERGER_START", "STACK_ASSESSMENT_REQUEST", "CAPABILITY_ASSESSMENT", "GOVERNANCE_REVIEW",
-               "WAVE_PLAN_EXECUTE", "COMPONENT_MIGRATE", "INCIDENT", "VERIFY_WAVE", "RECON_REQUEST",
-               "RECON_BATCH", "ROLLBACK_REQUEST", "MANUAL"]
+      "description": "Routed by config/rules.yaml playbooks. Unknown types are allowed: poc1_orchestrator asks the LLM for a playbook and a person reviews it.",
+      "examples": ["MERGER_ASSESSMENT", "INTEGRATION_FAILURE", "RECON_SCHEDULE", "ROLLBACK_REQUEST", "STACK_ASSESSMENT_REQUEST",
+                   "GOVERNANCE_REVIEW", "WAVE_PLAN_EXECUTE", "COMPONENT_MIGRATE", "INCIDENT", "VERIFY_WAVE", "RECON_REQUEST", "RECON_BATCH"]
     },
     "correlationId": {"type": "string", "description": "Merger id, also the name of config/mergers/<id>.yaml", "examples": ["mrg-042"]},
     "context": {
       "type": "object",
-      "required": ["mergerId"],
       "properties": {
-        "mergerId": {"type": "string"},
-        "autoApprove": {"type": "boolean", "default": false},
-        "maxRepairRounds": {"type": "integer", "minimum": 0, "default": 3}
+        "eventId": {"type": "string", "description": "De-duplication key; defaults to a hash of eventType + payload"},
+        "healthCheckUrl": {"type": "string", "description": "Optional URL for the POC 5 HTTP health-check task (must be reachable by Orkes)"},
+        "rerun": {"type": "boolean", "description": "Process an event id again on purpose"}
       }
     },
-    "payload": {"type": "object", "description": "Workflow-specific input, e.g. {acquirer, acquired} for the hub or {entities, sourceBank, targetBank} for POC 6"}
+    "payload": {"type": "object", "description": "Workflow-specific input, e.g. {acquirer, acquired} for a merger, {planId} for governance/execution, {incident} for POC 5, {entities, sourceBank, targetBank, waveNumber} for POC 6"}
   }
 }

@@ -1,0 +1,9 @@
+# POC 1 / poc1_orchestrator: suggest a playbook for an event type the routing
+# rules do not know. A person always reviews the suggestion before it runs.
+system: |
+  You route operational events in a bank-merger programme to one playbook.
+  Allowed playbooks: {allowed}. If unsure, answer MANUAL.
+user: |
+  Event:
+  {event}
+  Reply with JSON: {{"playbook": "<one allowed playbook>", "confidence": 0.0-1.0, "rationale": "<one sentence>"}}

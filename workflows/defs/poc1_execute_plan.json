@@ -1,6 +1,6 @@
 {
   "name": "poc1_execute_plan",
-  "description": "POC 1: for each wave, change-board approval, migrate in parallel, heal failures (POC 5), verify (POC 6), then close or roll back.",
+  "description": "POC 1: for each wave (DO_WHILE): change-board HUMAN approval, migrate items in parallel (FORK_JOIN_DYNAMIC of migrate_integration), heal failures (POC 5), verify (POC 6 <-> POC 5), then close the wave, or ask for a rollback decision and roll back.",
   "version": 1,
   "schemaVersion": 2,
   "ownerEmail": "orkes-poc@example.com",
@@ -12,98 +12,112 @@
   ],
   "tasks": [
     {
-      "name": "wave_count",
-      "taskReferenceName": "wave_count",
-      "type": "INLINE",
-      "inputParameters": {
-        "evaluatorType": "graaljs",
-        "expression": "(function(){ return $.plan.waves.length; })()",
-        "plan": "${workflow.input.payload.plan}"
-      }
-    },
-    {
       "name": "wave_loop",
       "taskReferenceName": "wave_loop",
       "type": "DO_WHILE",
       "evaluatorType": "graaljs",
-      "loopCondition": "(function(){ return $.wave_loop.iteration < $.waves; })()",
-      "inputParameters": {
-        "waves": "${wave_count.output.result}"
-      },
+      "loopCondition": "(function(){ return $.wave_loop.iteration < $.prepare_wave.waveCount; })()",
+      "inputParameters": {},
       "loopOver": [
         {
-          "name": "current_wave",
-          "taskReferenceName": "current_wave",
-          "type": "INLINE",
+          "name": "poc1_prepare_wave",
+          "taskReferenceName": "prepare_wave",
+          "type": "SIMPLE",
           "inputParameters": {
-            "evaluatorType": "graaljs",
-            "expression": "(function(){ return $.plan.waves[$.i - 1]; })()",
-            "plan": "${workflow.input.payload.plan}",
-            "i": "${wave_loop.output.iteration}"
+            "correlationId": "${workflow.input.correlationId}",
+            "planId": "${workflow.input.payload.planId}",
+            "iteration": "${wave_loop.output.iteration}"
           }
         },
         {
-          "name": "change_board_gate",
-          "taskReferenceName": "change_board_gate",
-          "type": "SWITCH",
-          "evaluatorType": "graaljs",
-          "expression": "(function(){ return ($.context.autoApprove === true) ? 'auto' : 'manual'; })()",
+          "name": "governance_open_approval",
+          "taskReferenceName": "change_board_open",
+          "type": "SIMPLE",
           "inputParameters": {
-            "context": "${workflow.input.context}"
-          },
-          "decisionCases": {
-            "manual": [
-              {
-                "name": "change_board_wait",
-                "taskReferenceName": "change_board_wait",
-                "type": "WAIT",
-                "inputParameters": {
-                  "approvalTitle": "Change board: approve this wave",
-                  "details": "${current_wave.output.result}"
-                }
-              }
-            ]
-          },
-          "defaultCase": []
-        },
-        {
-          "name": "change_board",
-          "taskReferenceName": "change_board",
-          "type": "INLINE",
-          "inputParameters": {
-            "evaluatorType": "graaljs",
-            "expression": "(function(){ \n        if ($.context.autoApprove === true) return {approved: true, by: 'auto', comment: ''};\n        var w = $.wait || {};\n        return {approved: w.approved === true, by: w.by || 'unknown', comment: w.comment || ''}; })()",
-            "context": "${workflow.input.context}",
-            "wait": "${change_board_wait.output}"
+            "correlationId": "${workflow.input.correlationId}",
+            "subjectType": "WAVE",
+            "subjectId": "${prepare_wave.output.wave.wave_id}",
+            "group": "change-board",
+            "title": "Change board: approve the cutover of this wave",
+            "details": "${prepare_wave.output.approvalDetails}",
+            "taskRef": "change_board_human",
+            "workflowName": "poc1_execute_plan"
           }
         },
         {
-          "name": "wave_approved",
-          "taskReferenceName": "wave_approved",
+          "name": "change_board_human",
+          "taskReferenceName": "change_board_human",
+          "type": "HUMAN",
+          "inputParameters": {
+            "approvalId": "${change_board_open.output.approvalId}",
+            "approvalGroup": "${change_board_open.output.group}",
+            "assignees": "${change_board_open.output.assignees}",
+            "title": "Change board: approve the cutover of this wave",
+            "details": "${prepare_wave.output.approvalDetails}",
+            "escalationChain": "${change_board_open.output.escalationChain}",
+            "dueAt": "${change_board_open.output.dueAt}",
+            "__humanTaskDefinition": {
+              "assignmentCompletionStrategy": "LEAVE_OPEN",
+              "assignments": [],
+              "userFormTemplate": {
+                "name": "merger_approval",
+                "version": 1
+              },
+              "taskTriggers": [],
+              "displayName": "Change board: approve the cutover of this wave"
+            }
+          }
+        },
+        {
+          "name": "governance_record_decision",
+          "taskReferenceName": "change_board_record",
+          "type": "SIMPLE",
+          "inputParameters": {
+            "correlationId": "${workflow.input.correlationId}",
+            "approvalId": "${change_board_open.output.approvalId}",
+            "human": "${change_board_human.output}"
+          }
+        },
+        {
+          "name": "poc1_start_wave",
+          "taskReferenceName": "start_wave",
+          "type": "SIMPLE",
+          "inputParameters": {
+            "correlationId": "${workflow.input.correlationId}",
+            "planId": "${workflow.input.payload.planId}",
+            "wave": "${prepare_wave.output.wave}",
+            "approval": "${change_board_record.output}",
+            "windowOk": "${prepare_wave.output.windowOk}",
+            "window": "${prepare_wave.output.window}"
+          }
+        },
+        {
+          "name": "wave_go",
+          "taskReferenceName": "wave_go",
           "type": "SWITCH",
           "evaluatorType": "graaljs",
-          "expression": "(function(){ return $.approved ? 'go' : 'stop'; })()",
+          "expression": "(function(){ return $.go ? 'go' : 'stop'; })()",
           "inputParameters": {
-            "approved": "${change_board.output.result.approved}"
+            "go": "${start_wave.output.go}"
           },
           "decisionCases": {
             "stop": [
               {
-                "name": "stop_rejected",
-                "taskReferenceName": "stop_rejected",
+                "name": "stop_wave_rejected",
+                "taskReferenceName": "stop_wave_rejected",
                 "type": "TERMINATE",
                 "inputParameters": {
                   "terminationStatus": "COMPLETED",
-                  "terminationReason": "Change board rejected the wave",
+                  "terminationReason": "wave not approved",
                   "workflowOutput": {
-                    "status": "STOPPED",
-                    "risk": "MEDIUM",
                     "correlationId": "${workflow.input.correlationId}",
+                    "status": "BLOCKED",
+                    "risk": "HIGH",
                     "recommendedAction": {
                       "type": "REPLAN"
                     },
                     "evidence": [
-                      "Change board rejected wave ${current_wave.output.result.id}"
+                      "${start_wave.output.reason}"
                     ]
                   }
                 }
@@ -118,12 +132,12 @@
           "type": "INLINE",
           "inputParameters": {
             "evaluatorType": "graaljs",
-            "expression": "(function(){ var list = $.wave.items; var tasks = []; var inputs = {}; for (var i = 0; i < list.length; i++) { var x = list[i]; var r = 'mig_' + x.componentId; tasks.push({name: 'migrate_component', taskReferenceName: r, type: 'SUB_WORKFLOW', optional: true, subWorkflowParam: {name: 'migrate_component', version: 1}}); inputs[r] = {eventType: 'COMPONENT_MIGRATE', correlationId: $.correlationId, context: $.context, payload: {item: x, sourceBank: $.src, targetBank: $.tgt, wave: $.wave.id}}; } return {tasks: tasks, inputs: inputs, count: list.length}; })()",
+            "expression": "(function(){ var list = $.wave.items || []; var tasks = []; var inputs = {}; for (var i = 0; i < list.length; i++) { var x = list[i]; var r = 'mig_' + String(x.system_id).replace(/[^A-Za-z0-9_]/g, '_'); tasks.push({name: 'migrate_integration', taskReferenceName: r, type: 'SUB_WORKFLOW', optional: true, subWorkflowParam: {name: 'migrate_integration', version: 1}}); inputs[r] = {eventType: 'COMPONENT_MIGRATE', correlationId: $.correlationId, context: $.context || {}, payload: {itemId: x.item_id, sourceBank: $.src, targetBank: $.tgt, waveId: $.wave.wave_id}}; } return {tasks: tasks, inputs: inputs, count: list.length}; })()",
             "correlationId": "${workflow.input.correlationId}",
             "context": "${workflow.input.context}",
-            "wave": "${current_wave.output.result}",
-            "src": "${workflow.input.payload.plan.acquired}",
-            "tgt": "${workflow.input.payload.plan.acquirer}"
+            "wave": "${prepare_wave.output.wave}",
+            "src": "${prepare_wave.output.acquired}",
+            "tgt": "${prepare_wave.output.acquirer}"
           }
         },
         {
@@ -144,16 +158,15 @@
           "joinOn": []
         },
         {
-          "name": "failures",
-          "taskReferenceName": "failures",
-          "type": "INLINE",
+          "name": "poc1_collect_failures",
+          "taskReferenceName": "collect_failures",
+          "type": "SIMPLE",
           "inputParameters": {
-            "evaluatorType": "graaljs",
-            "expression": "(function(){ function byComponent(join) { var m = {}; for (var k in (join || {})) {\n  var v = join[k]; if (v && v.recommendedAction && v.recommendedAction.componentId) m[v.recommendedAction.componentId] = v; }\n  return m; }\n        var out = byComponent($.results); var list = [];\n        for (var i = 0; i < $.wave.items.length; i++) {\n          var item = $.wave.items[i]; var r = out[item.componentId];\n          if (!r || r.status !== 'MIGRATED') {\n            var a = (r && r.recommendedAction) || {};\n            list.push({componentId: item.componentId, item: item, errorCode: a.errorCode || 'UNKNOWN',\n                       message: a.message || 'migrate_component did not finish', details: a.details || {},\n                       sourceBank: $.src, targetBank: $.tgt, wave: $.wave.id});\n          }\n        }\n        return list; })()",
-            "wave": "${current_wave.output.result}",
+            "correlationId": "${workflow.input.correlationId}",
+            "wave": "${prepare_wave.output.wave}",
             "results": "${migrate_fork_join.output}",
-            "src": "${workflow.input.payload.plan.acquired}",
-            "tgt": "${workflow.input.payload.plan.acquirer}"
+            "sourceBank": "${prepare_wave.output.acquired}",
+            "targetBank": "${prepare_wave.output.acquirer}"
           }
         },
         {
@@ -161,9 +174,9 @@
           "taskReferenceName": "any_failures",
           "type": "SWITCH",
           "evaluatorType": "graaljs",
-          "expression": "(function(){ return $.failures.length > 0 ? 'heal' : 'none'; })()",
+          "expression": "(function(){ return $.n > 0 ? 'heal' : 'none'; })()",
           "inputParameters": {
-            "failures": "${failures.output.result}"
+            "n": "${collect_failures.output.count}"
           },
           "decisionCases": {
             "heal": [
@@ -173,10 +186,10 @@
                 "type": "INLINE",
                 "inputParameters": {
                   "evaluatorType": "graaljs",
-                  "expression": "(function(){ var list = $.failures; var tasks = []; var inputs = {}; for (var i = 0; i < list.length; i++) { var x = list[i]; var r = 'heal_' + x.componentId; tasks.push({name: 'poc5_self_heal', taskReferenceName: r, type: 'SUB_WORKFLOW', optional: true, subWorkflowParam: {name: 'poc5_self_heal', version: 1}}); inputs[r] = {eventType: 'INCIDENT', correlationId: $.correlationId, context: $.context, payload: {incident: x}}; } return {tasks: tasks, inputs: inputs, count: list.length}; })()",
+                  "expression": "(function(){ var list = $.failures || []; var tasks = []; var inputs = {}; for (var i = 0; i < list.length; i++) { var x = list[i]; var r = 'heal_' + String(x.systemId).replace(/[^A-Za-z0-9_]/g, '_'); tasks.push({name: 'poc5_self_heal', taskReferenceName: r, type: 'SUB_WORKFLOW', optional: true, subWorkflowParam: {name: 'poc5_self_heal', version: 1}}); inputs[r] = {eventType: 'INCIDENT', correlationId: $.correlationId, context: $.context || {}, payload: {incident: x}}; } return {tasks: tasks, inputs: inputs, count: list.length}; })()",
                   "correlationId": "${workflow.input.correlationId}",
                   "context": "${workflow.input.context}",
-                  "failures": "${failures.output.result}"
+                  "failures": "${collect_failures.output.failures}"
                 }
               },
               {
@@ -201,13 +214,12 @@
           "defaultCase": []
         },
         {
-          "name": "wave_health",
+          "name": "poc1_wave_health",
           "taskReferenceName": "wave_health",
-          "type": "INLINE",
+          "type": "SIMPLE",
           "inputParameters": {
-            "evaluatorType": "graaljs",
-            "expression": "(function(){ function byComponent(join) { var m = {}; for (var k in (join || {})) {\n  var v = join[k]; if (v && v.recommendedAction && v.recommendedAction.componentId) m[v.recommendedAction.componentId] = v; }\n  return m; }\n        var heals = byComponent($.heals); var open = [];\n        for (var i = 0; i < $.failures.length; i++) {\n          var h = heals[$.failures[i].componentId];\n          if (!h || (h.status !== 'HEALED' && h.status !== 'RESOLVED_BY_PERSON')) open.push($.failures[i].componentId);\n        }\n        return {healthy: open.length === 0, unresolved: open}; })()",
-            "failures": "${failures.output.result}",
+            "correlationId": "${workflow.input.correlationId}",
+            "wave": "${prepare_wave.output.wave}",
             "heals": "${heal_fork_join.output}"
           }
         },
@@ -216,10 +228,9 @@
           "taskReferenceName": "needs_verify",
           "type": "SWITCH",
           "evaluatorType": "graaljs",
-          "expression": "(function(){ return ($.healthy && $.entities.length > 0) ? 'verify' : 'skip'; })()",
+          "expression": "(function(){ return $.v ? 'verify' : 'skip'; })()",
           "inputParameters": {
-            "healthy": "${wave_health.output.result.healthy}",
-            "entities": "${current_wave.output.result.reconcile}"
+            "v": "${wave_health.output.needsVerify}"
           },
           "decisionCases": {
             "verify": [
@@ -236,10 +247,10 @@
                   "correlationId": "${workflow.input.correlationId}",
                   "context": "${workflow.input.context}",
                   "payload": {
-                    "entities": "${current_wave.output.result.reconcile}",
-                    "sourceBank": "${workflow.input.payload.plan.acquired}",
-                    "targetBank": "${workflow.input.payload.plan.acquirer}",
-                    "waveId": "${current_wave.output.result.id}"
+                    "entities": "${prepare_wave.output.wave.reconcile_entities}",
+                    "sourceBank": "${prepare_wave.output.acquired}",
+                    "targetBank": "${prepare_wave.output.acquirer}",
+                    "waveNumber": "${prepare_wave.output.wave.wave_number}"
                   }
                 }
               }
@@ -248,26 +259,24 @@
           "defaultCase": []
         },
         {
-          "name": "wave_verdict",
+          "name": "poc1_wave_verdict",
           "taskReferenceName": "wave_verdict",
-          "type": "INLINE",
+          "type": "SIMPLE",
           "inputParameters": {
-            "evaluatorType": "graaljs",
-            "expression": "(function(){ \n        if (!$.healthy) return {pass: false, reason: 'Could not heal: ' + $.unresolved.join(', ')};\n        if ($.entities.length > 0 && (!$.verify || $.verify.status !== 'VERIFIED'))\n          return {pass: false, reason: 'Reconciliation failed after repairs'};\n        return {pass: true, reason: ''}; })()",
-            "healthy": "${wave_health.output.result.healthy}",
-            "unresolved": "${wave_health.output.result.unresolved}",
-            "entities": "${current_wave.output.result.reconcile}",
+            "correlationId": "${workflow.input.correlationId}",
+            "wave": "${prepare_wave.output.wave}",
+            "health": "${wave_health.output}",
             "verify": "${verify.output}"
           }
         },
         {
-          "name": "close_or_rollback",
-          "taskReferenceName": "close_or_rollback",
+          "name": "close_or_decide",
+          "taskReferenceName": "close_or_decide",
           "type": "SWITCH",
           "evaluatorType": "graaljs",
-          "expression": "(function(){ return $.ok ? 'close' : 'rollback'; })()",
+          "expression": "(function(){ return $.pass ? 'close' : 'decide'; })()",
           "inputParameters": {
-            "ok": "${wave_verdict.output.result.pass}"
+            "pass": "${wave_verdict.output.pass}"
           },
           "decisionCases": {
             "close": [
@@ -277,50 +286,139 @@
                 "type": "SIMPLE",
                 "inputParameters": {
                   "correlationId": "${workflow.input.correlationId}",
-                  "wave": "${current_wave.output.result}",
-                  "migrations": "${migrate_fork_join.output}",
-                  "heals": "${heal_fork_join.output}",
-                  "verification": "${verify.output}"
+                  "wave": "${prepare_wave.output.wave}",
+                  "verify": "${verify.output}",
+                  "acceptedWithExceptions": false,
+                  "reason": "${wave_verdict.output.reason}"
                 }
               }
             ],
-            "rollback": [
+            "decide": [
               {
-                "name": "rollback_wave",
-                "taskReferenceName": "rollback",
-                "type": "SUB_WORKFLOW",
-                "subWorkflowParam": {
-                  "name": "rollback_wave",
-                  "version": 1
-                },
+                "name": "governance_open_approval",
+                "taskReferenceName": "rollback_decision_open",
+                "type": "SIMPLE",
                 "inputParameters": {
-                  "eventType": "ROLLBACK_REQUEST",
                   "correlationId": "${workflow.input.correlationId}",
-                  "context": "${workflow.input.context}",
-                  "payload": {
-                    "wave": "${current_wave.output.result}",
-                    "sourceBank": "${workflow.input.payload.plan.acquired}",
-                    "reason": "${wave_verdict.output.result.reason}"
+                  "subjectType": "ROLLBACK",
+                  "subjectId": "${prepare_wave.output.wave.wave_id}",
+                  "group": "change-board",
+                  "title": "Wave failed. APPROVE = roll the wave back to the old routes; REJECT = accept the wave with exceptions",
+                  "details": {
+                    "reason": "${wave_verdict.output.reason}",
+                    "health": "${wave_health.output}",
+                    "verification": "${verify.output.evidence}"
+                  },
+                  "taskRef": "rollback_decision_human",
+                  "workflowName": "poc1_execute_plan"
+                }
+              },
+              {
+                "name": "rollback_decision_human",
+                "taskReferenceName": "rollback_decision_human",
+                "type": "HUMAN",
+                "inputParameters": {
+                  "approvalId": "${rollback_decision_open.output.approvalId}",
+                  "approvalGroup": "${rollback_decision_open.output.group}",
+                  "assignees": "${rollback_decision_open.output.assignees}",
+                  "title": "Wave failed. APPROVE = roll the wave back to the old routes; REJECT = accept the wave with exceptions",
+                  "details": {
+                    "reason": "${wave_verdict.output.reason}",
+                    "health": "${wave_health.output}",
+                    "verification": "${verify.output.evidence}"
+                  },
+                  "escalationChain": "${rollback_decision_open.output.escalationChain}",
+                  "dueAt": "${rollback_decision_open.output.dueAt}",
+                  "__humanTaskDefinition": {
+                    "assignmentCompletionStrategy": "LEAVE_OPEN",
+                    "assignments": [],
+                    "userFormTemplate": {
+                      "name": "merger_approval",
+                      "version": 1
+                    },
+                    "taskTriggers": [],
+                    "displayName": "Wave failed. APPROVE = roll the wave back to the old routes; REJECT = accept the wave with exception"
                   }
                 }
               },
               {
-                "name": "stop_failed",
-                "taskReferenceName": "stop_failed",
-                "type": "TERMINATE",
+                "name": "governance_record_decision",
+                "taskReferenceName": "rollback_decision_record",
+                "type": "SIMPLE",
                 "inputParameters": {
-                  "terminationStatus": "FAILED",
-                  "terminationReason": "Wave ${current_wave.output.result.id} rolled back: ${wave_verdict.output.result.reason}",
-                  "workflowOutput": {
-                    "status": "ROLLED_BACK",
-                    "risk": "HIGH",
-                    "correlationId": "${workflow.input.correlationId}",
-                    "recommendedAction": {
-                      "type": "MANUAL_REVIEW"
-                    },
-                    "evidence": "${rollback.output.evidence}"
-                  }
+                  "correlationId": "${workflow.input.correlationId}",
+                  "approvalId": "${rollback_decision_open.output.approvalId}",
+                  "human": "${rollback_decision_human.output}"
                 }
+              },
+              {
+                "name": "rollback_or_accept",
+                "taskReferenceName": "rollback_or_accept",
+                "type": "SWITCH",
+                "evaluatorType": "graaljs",
+                "expression": "(function(){ return $.rb ? 'rollback' : 'accept'; })()",
+                "inputParameters": {
+                  "rb": "${rollback_decision_record.output.approved}"
+                },
+                "decisionCases": {
+                  "rollback": [
+                    {
+                      "name": "rollback_wave",
+                      "taskReferenceName": "rollback",
+                      "type": "SUB_WORKFLOW",
+                      "subWorkflowParam": {
+                        "name": "rollback_wave",
+                        "version": 1
+                      },
+                      "inputParameters": {
+                        "eventType": "ROLLBACK_REQUEST",
+                        "correlationId": "${workflow.input.correlationId}",
+                        "context": "${workflow.input.context}",
+                        "payload": {
+                          "waveId": "${prepare_wave.output.wave.wave_id}",
+                          "sourceBank": "${prepare_wave.output.acquired}",
+                          "targetBank": "${prepare_wave.output.acquirer}",
+                          "reason": "${wave_verdict.output.reason}",
+                          "decidedBy": "${rollback_decision_record.output.by}"
+                        }
+                      }
+                    },
+                    {
+                      "name": "stop_rolled_back",
+                      "taskReferenceName": "stop_rolled_back",
+                      "type": "TERMINATE",
+                      "inputParameters": {
+                        "terminationStatus": "COMPLETED",
+                        "terminationReason": "wave rolled back",
+                        "workflowOutput": {
+                          "correlationId": "${workflow.input.correlationId}",
+                          "status": "ROLLED_BACK",
+                          "risk": "HIGH",
+                          "recommendedAction": {
+                            "type": "MANUAL_REVIEW"
+                          },
+                          "evidence": "${rollback.output.evidence}"
+                        }
+                      }
+                    }
+                  ],
+                  "accept": [
+                    {
+                      "name": "poc1_close_wave",
+                      "taskReferenceName": "close_wave_accepted",
+                      "type": "SIMPLE",
+                      "inputParameters": {
+                        "correlationId": "${workflow.input.correlationId}",
+                        "wave": "${prepare_wave.output.wave}",
+                        "verify": "${verify.output}",
+                        "acceptedWithExceptions": true,
+                        "decision": "${rollback_decision_record.output}",
+                        "reason": "${wave_verdict.output.reason}"
+                      }
+                    }
+                  ]
+                },
+                "defaultCase": []
               }
             ]
           },
@@ -334,10 +432,7 @@
       "type": "SIMPLE",
       "inputParameters": {
         "correlationId": "${workflow.input.correlationId}",
-        "loop": "${wave_loop.output}",
-        "risks": [
-          "${workflow.input.payload.plan.risk}"
-        ]
+        "planId": "${workflow.input.payload.planId}"
       }
     }
   ],
@@ -352,5 +447,6 @@
   "restartable": true,
   "timeoutPolicy": "ALERT_ONLY",
   "timeoutSeconds": 0,
+  "variables": {},
   "failureWorkflow": "failure_to_event"
 }

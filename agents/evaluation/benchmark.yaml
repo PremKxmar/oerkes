@@ -1,0 +1,58 @@
+# Assessment benchmark: expected outcomes for every acquired-bank system in the
+# two mock mergers.
+#
+# Provenance: these expectations were written for this POC by the implementer
+# from the deck's narrative and ordinary integration practice, BEFORE looking at
+# agent output, and are meant to be reviewed and corrected by the team's
+# architects ("expected human-reviewed decisions"). Where a mandatory rule
+# applies, the expectation is the rule's decision (deterministic ground truth).
+#
+# Fields
+#   recommendation    expected KEEP | REPLACE | MIGRATE
+#   risk_level        expected LOW | MEDIUM | HIGH
+#   approvals_include approval groups that must be required
+#   evidence_facts    fact keys a good answer should cite (evidence completeness)
+#   ground_truth      rule (a mandatory/conclusive rule decides) | review (human judgement)
+
+cases:
+  # ---------------- mrg-042: Bank A acquires Bank B
+  - {merger: mrg-042, system: B-CORE, recommendation: MIGRATE, risk_level: HIGH, approvals_include: [architecture-review], ground_truth: rule,
+     why: "Acquired core banking data must be converted into the acquirer's core (R-011); never automatic."}
+  - {merger: mrg-042, system: B-LOS, recommendation: MIGRATE, risk_level: MEDIUM, approvals_include: [architecture-review], ground_truth: review,
+     evidence_facts: [has_data, equivalent_ids, interface_compatible],
+     why: "Deck demo: keep Bank A's LOS, move Bank B's loans in a later wave; it feeds the core so an architect confirms."}
+  - {merger: mrg-042, system: B-OLB, recommendation: REPLACE, risk_level: MEDIUM, approvals_include: [architecture-review], ground_truth: review,
+     evidence_facts: [equivalent_ids],
+     why: "Portal holds no system-of-record data; users move to Bank A's portal. Core-linked through API calls."}
+  - {merger: mrg-042, system: B-BILLPAY, recommendation: MIGRATE, risk_level: MEDIUM, approvals_include: [architecture-review], ground_truth: review,
+     evidence_facts: [equivalent_ids],
+     why: "Same partner and protocol; integration is cut over to Bank A's gateway."}
+  - {merger: mrg-042, system: B-CARD, recommendation: MIGRATE, risk_level: MEDIUM, approvals_include: [architecture-review], ground_truth: review,
+     evidence_facts: [equivalent_ids],
+     why: "Same ISO 8583 processor link exists at Bank A."}
+  - {merger: mrg-042, system: B-ACH, recommendation: MIGRATE, risk_level: MEDIUM, approvals_include: [architecture-review], ground_truth: review,
+     evidence_facts: [equivalent_ids, interface_compatible],
+     why: "Nightly SFTP file must become API calls: migrate, but the protocol change needs an architect."}
+  - {merger: mrg-042, system: B-WIRE, recommendation: KEEP, risk_level: HIGH, approvals_include: [architecture-review], ground_truth: review,
+     evidence_facts: [has_equivalent, unresolved_dependencies],
+     why: "Bank A has no wire desk and its FedLine dependency is uncatalogued: retain, review."}
+  - {merger: mrg-042, system: B-FEDLINE, recommendation: KEEP, risk_level: MEDIUM, approvals_include: [architecture-review], ground_truth: rule,
+     why: "Function unknown in the inventory: cannot be assessed automatically (R-012) unless tagged; even when tagged, no equivalent exists."}
+  - {merger: mrg-042, system: B-AML, recommendation: KEEP, risk_level: MEDIUM, approvals_include: [compliance], ground_truth: rule,
+     why: "Regulatory hold (R-010)."}
+  - {merger: mrg-042, system: B-AD, recommendation: REPLACE, risk_level: LOW, ground_truth: rule, why: "Stateless, compatible equivalent (R-020)."}
+  - {merger: mrg-042, system: B-VPN, recommendation: REPLACE, risk_level: LOW, ground_truth: rule, why: "Stateless, compatible equivalent (R-020)."}
+  - {merger: mrg-042, system: B-PKI, recommendation: REPLACE, risk_level: LOW, ground_truth: rule, why: "Stateless, compatible equivalent (R-020)."}
+  - {merger: mrg-042, system: B-SYSLOG, recommendation: REPLACE, risk_level: LOW, ground_truth: rule, why: "Stateless, compatible equivalent (R-020)."}
+  - {merger: mrg-042, system: B-VMW, recommendation: REPLACE, risk_level: LOW, ground_truth: rule, why: "Acquirer imports VMDK workloads (R-020)."}
+  # ---------------- mrg-077: Bank C acquires Bank D
+  - {merger: mrg-077, system: D-CORE, recommendation: MIGRATE, risk_level: HIGH, approvals_include: [architecture-review], ground_truth: rule,
+     why: "R-011."}
+  - {merger: mrg-077, system: D-LOS, recommendation: MIGRATE, risk_level: MEDIUM, approvals_include: [architecture-review], ground_truth: review,
+     evidence_facts: [has_data, equivalent_ids], why: "Loans move to Harbor Lending; references core customers."}
+  - {merger: mrg-077, system: D-BILLPAY, recommendation: MIGRATE, risk_level: MEDIUM, approvals_include: [architecture-review], ground_truth: review,
+     evidence_facts: [equivalent_ids], why: "Same partner, REST on both sides."}
+  - {merger: mrg-077, system: D-AD, recommendation: REPLACE, risk_level: LOW, ground_truth: rule, why: "R-020."}
+  - {merger: mrg-077, system: D-SYSLOG, recommendation: REPLACE, risk_level: LOW, ground_truth: rule, why: "R-020."}
+  - {merger: mrg-077, system: D-SDB, recommendation: KEEP, risk_level: LOW, ground_truth: review,
+     evidence_facts: [has_equivalent], why: "Bank C runs no safe-deposit system: retain and integrate."}

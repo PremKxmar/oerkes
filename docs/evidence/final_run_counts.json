@@ -1,0 +1,168 @@
+{
+ "mrg-042:happy": {
+  "final_status": "COMPLETED",
+  "seconds": 4.9,
+  "total_workflow_executions": 40,
+  "by_workflow": {
+   "poc1_orchestrator": 1,
+   "poc2_stack_assessment": 1,
+   "poc2_assess_capability": 14,
+   "shared_governance": 1,
+   "poc1_execute_plan": 1,
+   "migrate_integration": 11,
+   "verify_and_repair": 2,
+   "poc6_reconcile": 2,
+   "poc6_compare_batch": 7
+  },
+  "tasks_executed": 327,
+  "approvals": 6,
+  "self_heal_attempts": 0,
+  "reconciliation_runs": 2,
+  "verify_and_repair_loop_iterations": [
+   1,
+   1
+  ],
+  "llm_calls": 0
+ },
+ "mrg-042:demo": {
+  "final_status": "COMPLETED",
+  "seconds": 6.3,
+  "total_workflow_executions": 50,
+  "by_workflow": {
+   "poc1_orchestrator": 1,
+   "poc2_stack_assessment": 1,
+   "poc2_assess_capability": 14,
+   "shared_governance": 1,
+   "poc1_execute_plan": 1,
+   "migrate_integration": 11,
+   "poc5_self_heal": 3,
+   "verify_and_repair": 2,
+   "poc6_reconcile": 3,
+   "poc6_compare_batch": 13
+  },
+  "tasks_executed": 426,
+  "approvals": 7,
+  "self_heal_attempts": 3,
+  "reconciliation_runs": 3,
+  "verify_and_repair_loop_iterations": [
+   2,
+   1
+  ],
+  "llm_calls": 0
+ },
+ "mrg-042:transient": {
+  "final_status": "COMPLETED",
+  "seconds": 5.0,
+  "total_workflow_executions": 41,
+  "by_workflow": {
+   "poc1_orchestrator": 1,
+   "poc2_stack_assessment": 1,
+   "poc2_assess_capability": 14,
+   "shared_governance": 1,
+   "poc1_execute_plan": 1,
+   "migrate_integration": 11,
+   "poc5_self_heal": 1,
+   "verify_and_repair": 2,
+   "poc6_reconcile": 2,
+   "poc6_compare_batch": 7
+  },
+  "tasks_executed": 342,
+  "approvals": 6,
+  "self_heal_attempts": 1,
+  "reconciliation_runs": 2,
+  "verify_and_repair_loop_iterations": [
+   1,
+   1
+  ],
+  "llm_calls": 0
+ },
+ "mrg-042:exceptions": {
+  "final_status": "COMPLETED_WITH_EXCEPTIONS",
+  "seconds": 5.9,
+  "total_workflow_executions": 50,
+  "by_workflow": {
+   "poc1_orchestrator": 1,
+   "poc2_stack_assessment": 1,
+   "poc2_assess_capability": 14,
+   "shared_governance": 1,
+   "poc1_execute_plan": 1,
+   "migrate_integration": 11,
+   "poc5_self_heal": 3,
+   "verify_and_repair": 2,
+   "poc6_reconcile": 3,
+   "poc6_compare_batch": 13
+  },
+  "tasks_executed": 437,
+  "approvals": 9,
+  "self_heal_attempts": 3,
+  "reconciliation_runs": 3,
+  "verify_and_repair_loop_iterations": [
+   2,
+   1
+  ],
+  "llm_calls": 0
+ },
+ "mrg-042:rollback": {
+  "final_status": "ROLLED_BACK",
+  "seconds": 4.4,
+  "total_workflow_executions": 29,
+  "by_workflow": {
+   "poc1_orchestrator": 1,
+   "poc2_stack_assessment": 1,
+   "poc2_assess_capability": 14,
+   "shared_governance": 1,
+   "poc1_execute_plan": 1,
+   "migrate_integration": 8,
+   "poc5_self_heal": 2,
+   "rollback_wave": 1
+  },
+  "tasks_executed": 242,
+  "approvals": 7,
+  "self_heal_attempts": 2,
+  "reconciliation_runs": 0,
+  "verify_and_repair_loop_iterations": [],
+  "llm_calls": 0
+ },
+ "mrg-042:unsafe": {
+  "final_status": "BLOCKED",
+  "seconds": 1.0,
+  "total_workflow_executions": 16,
+  "by_workflow": {
+   "poc1_orchestrator": 1,
+   "poc2_stack_assessment": 1,
+   "poc2_assess_capability": 14
+  },
+  "tasks_executed": 88,
+  "approvals": 1,
+  "self_heal_attempts": 0,
+  "reconciliation_runs": 0,
+  "verify_and_repair_loop_iterations": [],
+  "llm_calls": 0
+ },
+ "mrg-077:demo": {
+  "final_status": "COMPLETED",
+  "seconds": 4.2,
+  "total_workflow_executions": 35,
+  "by_workflow": {
+   "poc1_orchestrator": 1,
+   "poc2_stack_assessment": 1,
+   "poc2_assess_capability": 7,
+   "shared_governance": 1,
+   "poc1_execute_plan": 1,
+   "migrate_integration": 5,
+   "poc5_self_heal": 3,
+   "verify_and_repair": 2,
+   "poc6_reconcile": 3,
+   "poc6_compare_batch": 11
+  },
+  "tasks_executed": 317,
+  "approvals": 6,
+  "self_heal_attempts": 3,
+  "reconciliation_runs": 3,
+  "verify_and_repair_loop_iterations": [
+   2,
+   1
+  ],
+  "llm_calls": 0
+ }
+}

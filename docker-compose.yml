@@ -1,0 +1,76 @@
+# Local stack with Docker: PostgreSQL (5 databases), the four mock banks, the
+# control-plane API/dashboard, and the Orkes workers.
+#
+#   cp .env.example .env && python -m scripts.init_env     # random keys
+#   docker compose up -d postgres && docker compose run --rm setup
+#   docker compose up -d bank_a bank_b bank_c bank_d control
+#   docker compose up -d workers          # only when CONDUCTOR_* points at an Orkes cluster
+#
+# Note: this file was written for this POC but could not be run on the build
+# machine (no Docker there); the same services were run and tested as plain
+# processes (scripts/run_stack.py) against PostgreSQL 16.
+
+x-app: &app
+  build: .
+  env_file: .env
+  environment:
+    BANK_A_DATABASE_URL: postgresql://merger:merger@postgres:5432/bank_a
+    BANK_B_DATABASE_URL: postgresql://merger:merger@postgres:5432/bank_b
+    BANK_C_DATABASE_URL: postgresql://merger:merger@postgres:5432/bank_c
+    BANK_D_DATABASE_URL: postgresql://merger:merger@postgres:5432/bank_d
+    MERGER_DATABASE_URL: postgresql://merger:merger@postgres:5432/merger_control
+    BANK_A_API_URL: http://bank_a:8101/bank-a
+    BANK_B_API_URL: http://bank_b:8102/bank-b
+    BANK_C_API_URL: http://bank_c:8103/bank-c
+    BANK_D_API_URL: http://bank_d:8104/bank-d
+  depends_on:
+    postgres: {condition: service_healthy}
+
+services:
+  postgres:
+    image: postgres:16.4
+    environment:
+      POSTGRES_USER: merger
+      POSTGRES_PASSWORD: merger
+      POSTGRES_DB: merger_control
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/init-databases.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U merger"]
+      interval: 3s
+      retries: 20
+
+  setup:
+    <<: *app
+    command: python -m scripts.setup_database
+    restart: "no"
+
+  bank_a: {<<: *app, command: python -m banks.run bank_a --host 0.0.0.0 --port 8101, ports: ["8101:8101"]}
+  bank_b: {<<: *app, command: python -m banks.run bank_b --host 0.0.0.0 --port 8102, ports: ["8102:8102"]}
+  bank_c: {<<: *app, command: python -m banks.run bank_c --host 0.0.0.0 --port 8103, ports: ["8103:8103"]}
+  bank_d: {<<: *app, command: python -m banks.run bank_d --host 0.0.0.0 --port 8104, ports: ["8104:8104"]}
+
+  control:
+    <<: *app
+    command: python -m backend.api.app
+    environment:
+      CONTROL_HOST: 0.0.0.0
+      BANK_A_DATABASE_URL: postgresql://merger:merger@postgres:5432/bank_a
+      BANK_B_DATABASE_URL: postgresql://merger:merger@postgres:5432/bank_b
+      BANK_C_DATABASE_URL: postgresql://merger:merger@postgres:5432/bank_c
+      BANK_D_DATABASE_URL: postgresql://merger:merger@postgres:5432/bank_d
+      MERGER_DATABASE_URL: postgresql://merger:merger@postgres:5432/merger_control
+      BANK_A_API_URL: http://bank_a:8101/bank-a
+      BANK_B_API_URL: http://bank_b:8102/bank-b
+      BANK_C_API_URL: http://bank_c:8103/bank-c
+      BANK_D_API_URL: http://bank_d:8104/bank-d
+    ports: ["8100:8100"]
+
+  workers:
+    <<: *app
+    command: python -m workers.main
+
+volumes:
+  pgdata:

@@ -1,0 +1,13 @@
+# POC 6 / poc6_reconcile: explain discrepancies the classification rules could not.
+# A suggested class is only used if it is in llm_assignable_discrepancy_classes
+# and the confidence is high enough; otherwise the item goes to the exception queue.
+system: |
+  You explain reconciliation differences between an acquired bank and the acquirer after a migration.
+  Allowed classes: {classes}. Use EXCEPTION when a person must look at it.
+user: |
+  Discrepancy groups:
+  {groups}
+  Context (recent incidents in this wave):
+  {context}
+  Reply with JSON: {{"explanations": [{{"group_id": "<id>", "likely_cause": "<one sentence>",
+  "suggested_class": "<class or EXCEPTION>", "confidence": 0.0-1.0}}]}}

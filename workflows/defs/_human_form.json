@@ -1,0 +1,54 @@
+{
+  "name": "merger_approval",
+  "version": 1,
+  "jsonSchema": {
+    "$schema": "http://json-schema.org/draft-07/schema",
+    "type": "object",
+    "required": [
+      "approved",
+      "by"
+    ],
+    "properties": {
+      "approved": {
+        "type": "boolean",
+        "title": "Approve"
+      },
+      "by": {
+        "type": "string",
+        "title": "Your user id"
+      },
+      "comment": {
+        "type": "string",
+        "title": "Comment"
+      },
+      "edits": {
+        "type": "array",
+        "title": "Edits (architecture review only)",
+        "items": {
+          "type": "object"
+        }
+      }
+    }
+  },
+  "templateUI": {
+    "type": "VerticalLayout",
+    "elements": [
+      {
+        "type": "Control",
+        "scope": "#/properties/approved"
+      },
+      {
+        "type": "Control",
+        "scope": "#/properties/by"
+      },
+      {
+        "type": "Control",
+        "scope": "#/properties/comment"
+      },
+      {
+        "type": "Control",
+        "scope": "#/properties/edits"
+      }
+    ]
+  }
+}

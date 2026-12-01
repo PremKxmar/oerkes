@@ -1,9 +1,17 @@
-conductor-python==2.0.0
-fastapi==0.157.0
-httpx==0.28.1
-jsonschema==4.26.0
-langchain-openai==1.7.2
-langgraph==1.2.16
-pytest==9.1.1
-pyyaml==6.0.3
+# Runtime
+conductor-python==2.0.0      # Orkes/Conductor workers and task registry
+fastapi==0.157.0             # bank APIs and control-plane API
 uvicorn==0.54.0
+httpx==0.28.1
+pydantic==2.14.4
+pyyaml==6.0.3
+jsonschema==4.26.0
+SQLAlchemy==2.1.9
+alembic==1.20.1
+psycopg[binary]==3.3.9       # PostgreSQL driver
+langgraph==1.2.16            # POC 2 assessment agent
+mini-racer==0.14.1           # V8 for INLINE/SWITCH JavaScript in the local executor
+
+# Development / tests
+pytest==9.1.1
+pgserver==0.1.4              # local PostgreSQL 16 without Docker (tests, laptop demo)

@@ -1,6 +1,6 @@
 {
   "name": "rollback_wave",
-  "description": "Undo every component of a wave, newest first.",
+  "description": "Adapter: roll one wave back. Restore previous routes, offboard onboarded integrations, remove only rows tagged with the wave's migration batch IDs (archived first), verify, record who and why.",
   "version": 1,
   "schemaVersion": 2,
   "ownerEmail": "orkes-poc@example.com",
@@ -12,25 +12,76 @@
   ],
   "tasks": [
     {
-      "name": "poc1_rollback_wave",
-      "taskReferenceName": "rollback",
+      "name": "rollback_identify_items",
+      "taskReferenceName": "identify",
       "type": "SIMPLE",
       "inputParameters": {
         "correlationId": "${workflow.input.correlationId}",
-        "wave": "${workflow.input.payload.wave}",
+        "waveId": "${workflow.input.payload.waveId}"
+      }
+    },
+    {
+      "name": "rollback_restore_routes",
+      "taskReferenceName": "restore_routes",
+      "type": "SIMPLE",
+      "inputParameters": {
+        "correlationId": "${workflow.input.correlationId}",
+        "items": "${identify.output.items}",
         "sourceBank": "${workflow.input.payload.sourceBank}",
-        "reason": "${workflow.input.payload.reason}"
+        "decidedBy": "${workflow.input.payload.decidedBy}"
+      }
+    },
+    {
+      "name": "rollback_restore_data",
+      "taskReferenceName": "restore_data",
+      "type": "SIMPLE",
+      "inputParameters": {
+        "correlationId": "${workflow.input.correlationId}",
+        "waveId": "${workflow.input.payload.waveId}",
+        "batchIds": "${identify.output.batchIds}",
+        "targetBank": "${workflow.input.payload.targetBank}",
+        "decidedBy": "${workflow.input.payload.decidedBy}"
+      }
+    },
+    {
+      "name": "rollback_verify",
+      "taskReferenceName": "verify",
+      "type": "SIMPLE",
+      "inputParameters": {
+        "correlationId": "${workflow.input.correlationId}",
+        "items": "${identify.output.items}",
+        "batchIds": "${identify.output.batchIds}",
+        "targetBank": "${workflow.input.payload.targetBank}"
+      }
+    },
+    {
+      "name": "rollback_record",
+      "taskReferenceName": "record",
+      "type": "SIMPLE",
+      "inputParameters": {
+        "correlationId": "${workflow.input.correlationId}",
+        "waveId": "${workflow.input.payload.waveId}",
+        "waveNumber": "${identify.output.waveNumber}",
+        "items": "${identify.output.items}",
+        "routes": "${restore_routes.output}",
+        "data": "${restore_data.output}",
+        "verification": "${verify.output}",
+        "reason": "${workflow.input.payload.reason}",
+        "decidedBy": "${workflow.input.payload.decidedBy}",
+        "targetBank": "${workflow.input.payload.targetBank}"
       }
     }
   ],
   "outputParameters": {
-    "status": "${rollback.output.status}",
-    "recommendedAction": "${rollback.output.recommendedAction}",
-    "risk": "${rollback.output.risk}",
-    "evidence": "${rollback.output.evidence}",
-    "correlationId": "${rollback.output.correlationId}"
+    "status": "${record.output.status}",
+    "recommendedAction": "${record.output.recommendedAction}",
+    "risk": "${record.output.risk}",
+    "evidence": "${record.output.evidence}",
+    "correlationId": "${record.output.correlationId}"
   },
   "restartable": true,
   "timeoutPolicy": "ALERT_ONLY",
-  "timeoutSeconds": 0
+  "timeoutSeconds": 0,
+  "variables": {},
+  "failureWorkflow": "failure_to_event"
 }

@@ -1,6 +1,6 @@
 {
   "name": "poc5_self_heal",
-  "description": "POC 5: diagnose a failure, apply the runbook fix (with approval when needed), re-check.",
+  "description": "POC 5: gather context, classify the error with rules (LLM diagnosis only for unknown errors, restricted to safe actions), recover by class (retry, refresh credential from secrets, repoint, mapping fix with approval, replay), health check; RECOVERED, FALLBACK (approved) or ESCALATED.",
   "version": 1,
   "schemaVersion": 2,
   "ownerEmail": "orkes-poc@example.com",
@@ -12,8 +12,8 @@
   ],
   "tasks": [
     {
-      "name": "poc5_diagnose",
-      "taskReferenceName": "diagnose",
+      "name": "poc5_gather_context",
+      "taskReferenceName": "gather_context",
       "type": "SIMPLE",
       "inputParameters": {
         "correlationId": "${workflow.input.correlationId}",
@@ -21,169 +21,490 @@
       }
     },
     {
-      "name": "known_fix",
-      "taskReferenceName": "known_fix",
+      "name": "poc5_classify",
+      "taskReferenceName": "classify",
+      "type": "SIMPLE",
+      "inputParameters": {
+        "correlationId": "${workflow.input.correlationId}",
+        "incident": "${workflow.input.payload.incident}"
+      }
+    },
+    {
+      "name": "known_class",
+      "taskReferenceName": "known_class",
       "type": "SWITCH",
       "evaluatorType": "graaljs",
-      "expression": "(function(){ return $.action === 'ESCALATE' ? 'escalate' : 'runbook'; })()",
+      "expression": "(function(){ return $.known ? 'known' : 'diagnose'; })()",
       "inputParameters": {
-        "action": "${diagnose.output.action}"
+        "known": "${classify.output.known}"
       },
       "decisionCases": {
-        "escalate": [
+        "diagnose": [
           {
-            "name": "escalation_gate",
-            "taskReferenceName": "escalation_gate",
-            "type": "SWITCH",
-            "evaluatorType": "graaljs",
-            "expression": "(function(){ return ($.context.autoApprove === true) ? 'auto' : 'manual'; })()",
+            "name": "poc5_llm_diagnose",
+            "taskReferenceName": "llm_diagnose",
+            "type": "SIMPLE",
             "inputParameters": {
-              "context": "${workflow.input.context}"
-            },
-            "decisionCases": {
-              "manual": [
-                {
-                  "name": "escalation_wait",
-                  "taskReferenceName": "escalation_wait",
-                  "type": "WAIT",
-                  "inputParameters": {
-                    "approvalTitle": "Fix needed by a person",
-                    "details": "${diagnose.output.reason}"
-                  }
-                }
-              ]
-            },
-            "defaultCase": []
-          },
-          {
-            "name": "escalation",
-            "taskReferenceName": "escalation",
-            "type": "INLINE",
-            "inputParameters": {
-              "evaluatorType": "graaljs",
-              "expression": "(function(){ \n        if ($.context.autoApprove === true) return {approved: false, by: 'auto', comment: ''};\n        var w = $.wait || {};\n        return {approved: w.approved === true, by: w.by || 'unknown', comment: w.comment || ''}; })()",
-              "context": "${workflow.input.context}",
-              "wait": "${escalation_wait.output}"
+              "correlationId": "${workflow.input.correlationId}",
+              "incident": "${workflow.input.payload.incident}",
+              "context": "${gather_context.output}"
             }
-          }
-        ],
-        "runbook": [
-          {
-            "name": "fix_approval_gate",
-            "taskReferenceName": "fix_approval_gate",
-            "type": "SWITCH",
-            "evaluatorType": "graaljs",
-            "expression": "(function(){ return ($.context.autoApprove === true || $.needsApproval !== true) ? 'auto' : 'manual'; })()",
-            "inputParameters": {
-              "context": "${workflow.input.context}",
-              "needsApproval": "${diagnose.output.needsApproval}"
-            },
-            "decisionCases": {
-              "manual": [
-                {
-                  "name": "fix_approval_wait",
-                  "taskReferenceName": "fix_approval_wait",
-                  "type": "WAIT",
-                  "inputParameters": {
-                    "approvalTitle": "Approve the fix",
-                    "details": "${diagnose.output}"
-                  }
-                }
-              ]
-            },
-            "defaultCase": []
-          },
-          {
-            "name": "fix_approval",
-            "taskReferenceName": "fix_approval",
-            "type": "INLINE",
-            "inputParameters": {
-              "evaluatorType": "graaljs",
-              "expression": "(function(){ \n        if ($.context.autoApprove === true || $.needsApproval !== true) return {approved: true, by: 'auto', comment: ''};\n        var w = $.wait || {};\n        return {approved: w.approved === true, by: w.by || 'unknown', comment: w.comment || ''}; })()",
-              "context": "${workflow.input.context}",
-              "wait": "${fix_approval_wait.output}",
-              "needsApproval": "${diagnose.output.needsApproval}"
-            }
-          },
-          {
-            "name": "fix_approved",
-            "taskReferenceName": "fix_approved",
-            "type": "SWITCH",
-            "evaluatorType": "graaljs",
-            "expression": "(function(){ return $.approved ? 'apply' : 'skip'; })()",
-            "inputParameters": {
-              "approved": "${fix_approval.output.result.approved}"
-            },
-            "decisionCases": {
-              "apply": [
-                {
-                  "name": "poc5_apply_fix",
-                  "taskReferenceName": "apply_fix",
-                  "type": "SIMPLE",
-                  "inputParameters": {
-                    "correlationId": "${workflow.input.correlationId}",
-                    "incident": "${workflow.input.payload.incident}",
-                    "fix": "${diagnose.output}"
-                  }
-                },
-                {
-                  "name": "fix_applied",
-                  "taskReferenceName": "fix_applied",
-                  "type": "SWITCH",
-                  "evaluatorType": "graaljs",
-                  "expression": "(function(){ return $.applied ? 'verify' : 'skip'; })()",
-                  "inputParameters": {
-                    "applied": "${apply_fix.output.applied}"
-                  },
-                  "decisionCases": {
-                    "verify": [
-                      {
-                        "name": "poc5_verify_fix",
-                        "taskReferenceName": "verify_fix",
-                        "type": "SIMPLE",
-                        "inputParameters": {
-                          "correlationId": "${workflow.input.correlationId}",
-                          "incident": "${workflow.input.payload.incident}",
-                          "fix": "${diagnose.output}"
-                        }
-                      }
-                    ]
-                  },
-                  "defaultCase": []
-                }
-              ]
-            },
-            "defaultCase": []
           }
         ]
       },
       "defaultCase": []
     },
     {
-      "name": "outcome",
-      "taskReferenceName": "outcome",
+      "name": "resolved_class",
+      "taskReferenceName": "resolved_class",
       "type": "INLINE",
       "inputParameters": {
         "evaluatorType": "graaljs",
-        "expression": "(function(){  return {status: $.fix.action === 'ESCALATE' ? ($.person && $.person.approved ? 'RESOLVED_BY_PERSON' : 'NOT_HEALED') : ($.verify && $.verify.healed ? 'HEALED' : 'NOT_HEALED'), risk: $.fix.risk, evidence: [$.fix.reason, $.approvalNote, $.apply ? $.apply.message : 'Fix not applied', $.verify ? $.verify.message : 'Not re-checked'].filter(function(x){ return x; }),\n        recommendedAction: {type: ($.verify && $.verify.healed) || ($.person && $.person.approved) ? 'NONE' : 'ROLLBACK', componentId: $.incident.componentId, fix: $.fix.action}, correlationId: $.correlationId}; })()",
+        "expression": "(function(){ if ($.cls.known) return {errorClass: $.cls.errorClass, action: $.cls.action, classifiedBy: $.cls.classifiedBy, diagnosis: ''}; var d = $.diag || {}; return {errorClass: d.errorClass || 'UNKNOWN', action: d.action || 'ESCALATE', classifiedBy: d.classifiedBy || 'none', diagnosis: d.diagnosis || ''}; })()",
+        "cls": "${classify.output}",
+        "diag": "${llm_diagnose.output}"
+      }
+    },
+    {
+      "name": "recover_by_class",
+      "taskReferenceName": "recover_by_class",
+      "type": "SWITCH",
+      "evaluatorType": "graaljs",
+      "expression": "(function(){ return $.c; })()",
+      "inputParameters": {
+        "c": "${resolved_class.output.result.errorClass}"
+      },
+      "decisionCases": {
+        "TRANSIENT": [
+          {
+            "name": "poc5_retry_backoff",
+            "taskReferenceName": "retry_backoff",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "incident": "${workflow.input.payload.incident}"
+            }
+          }
+        ],
+        "AUTH": [
+          {
+            "name": "poc5_refresh_credential",
+            "taskReferenceName": "refresh_credential",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "incident": "${workflow.input.payload.incident}",
+              "integrationId": "${gather_context.output.integrationId}"
+            }
+          }
+        ],
+        "ROUTING": [
+          {
+            "name": "poc5_repoint_endpoint",
+            "taskReferenceName": "repoint_endpoint",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "incident": "${workflow.input.payload.incident}",
+              "integrationId": "${gather_context.output.integrationId}"
+            }
+          }
+        ],
+        "MAPPING": [
+          {
+            "name": "poc5_propose_mapping",
+            "taskReferenceName": "propose_mapping",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "incident": "${workflow.input.payload.incident}"
+            }
+          },
+          {
+            "name": "mapping_found",
+            "taskReferenceName": "mapping_found",
+            "type": "SWITCH",
+            "evaluatorType": "graaljs",
+            "expression": "(function(){ return $.f ? 'review' : 'none'; })()",
+            "inputParameters": {
+              "f": "${propose_mapping.output.found}"
+            },
+            "decisionCases": {
+              "review": [
+                {
+                  "name": "governance_open_approval",
+                  "taskReferenceName": "mapping_approval_open",
+                  "type": "SIMPLE",
+                  "inputParameters": {
+                    "correlationId": "${workflow.input.correlationId}",
+                    "subjectType": "MAPPING",
+                    "subjectId": "${workflow.input.payload.incident.itemId}",
+                    "group": "data-governance",
+                    "title": "Approve a data-mapping change proposed by self-healing",
+                    "details": "${propose_mapping.output}",
+                    "taskRef": "mapping_approval_human",
+                    "workflowName": "poc5_self_heal"
+                  }
+                },
+                {
+                  "name": "mapping_approval_human",
+                  "taskReferenceName": "mapping_approval_human",
+                  "type": "HUMAN",
+                  "inputParameters": {
+                    "approvalId": "${mapping_approval_open.output.approvalId}",
+                    "approvalGroup": "${mapping_approval_open.output.group}",
+                    "assignees": "${mapping_approval_open.output.assignees}",
+                    "title": "Approve a data-mapping change proposed by self-healing",
+                    "details": "${propose_mapping.output}",
+                    "escalationChain": "${mapping_approval_open.output.escalationChain}",
+                    "dueAt": "${mapping_approval_open.output.dueAt}",
+                    "__humanTaskDefinition": {
+                      "assignmentCompletionStrategy": "LEAVE_OPEN",
+                      "assignments": [],
+                      "userFormTemplate": {
+                        "name": "merger_approval",
+                        "version": 1
+                      },
+                      "taskTriggers": [],
+                      "displayName": "Approve a data-mapping change proposed by self-healing"
+                    }
+                  }
+                },
+                {
+                  "name": "governance_record_decision",
+                  "taskReferenceName": "mapping_approval_record",
+                  "type": "SIMPLE",
+                  "inputParameters": {
+                    "correlationId": "${workflow.input.correlationId}",
+                    "approvalId": "${mapping_approval_open.output.approvalId}",
+                    "human": "${mapping_approval_human.output}"
+                  }
+                },
+                {
+                  "name": "poc5_apply_mapping",
+                  "taskReferenceName": "apply_mapping",
+                  "type": "SIMPLE",
+                  "inputParameters": {
+                    "correlationId": "${workflow.input.correlationId}",
+                    "proposal": "${propose_mapping.output.proposal}",
+                    "approval": "${mapping_approval_record.output}"
+                  }
+                }
+              ]
+            },
+            "defaultCase": []
+          }
+        ],
+        "DATA_SYNC": [
+          {
+            "name": "poc5_replay_records",
+            "taskReferenceName": "replay_records",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "incident": "${workflow.input.payload.incident}"
+            }
+          }
+        ]
+      },
+      "defaultCase": []
+    },
+    {
+      "name": "recovery_result",
+      "taskReferenceName": "recovery_result",
+      "type": "INLINE",
+      "inputParameters": {
+        "evaluatorType": "graaljs",
+        "expression": "(function(){ var r = $.retry || $.refresh || $.repoint || $.apply || $.replay; if ($.cls === 'MAPPING' && !$.apply) r = {applied: false, message: ($.propose && $.propose.message) || 'no mapping found'}; return r || {applied: false, message: 'no automatic recovery for class ' + $.cls}; })()",
+        "cls": "${resolved_class.output.result.errorClass}",
+        "retry": "${retry_backoff.output}",
+        "refresh": "${refresh_credential.output}",
+        "repoint": "${repoint_endpoint.output}",
+        "apply": "${apply_mapping.output}",
+        "propose": "${propose_mapping.output}",
+        "replay": "${replay_records.output}"
+      }
+    },
+    {
+      "name": "http_health",
+      "taskReferenceName": "http_health",
+      "type": "SWITCH",
+      "evaluatorType": "graaljs",
+      "expression": "(function(){ return $.url ? 'http' : 'skip'; })()",
+      "inputParameters": {
+        "url": "${workflow.input.context.healthCheckUrl}"
+      },
+      "decisionCases": {
+        "http": [
+          {
+            "name": "http_health_check",
+            "taskReferenceName": "http_health_check",
+            "type": "HTTP",
+            "optional": true,
+            "inputParameters": {
+              "http_request": {
+                "uri": "${workflow.input.context.healthCheckUrl}",
+                "method": "GET",
+                "connectionTimeOut": 3000,
+                "readTimeOut": 3000
+              }
+            }
+          }
+        ]
+      },
+      "defaultCase": []
+    },
+    {
+      "name": "poc5_health_check",
+      "taskReferenceName": "health_check",
+      "type": "SIMPLE",
+      "inputParameters": {
         "correlationId": "${workflow.input.correlationId}",
         "incident": "${workflow.input.payload.incident}",
-        "fix": "${diagnose.output}",
-        "apply": "${apply_fix.output}",
-        "verify": "${verify_fix.output}",
-        "person": "${escalation.output.result}",
-        "approvalNote": "${fix_approval.output.result.comment}"
+        "errorClass": "${resolved_class.output.result.errorClass}",
+        "recovery": "${recovery_result.output.result}",
+        "httpCheck": "${http_health_check.output}"
+      }
+    },
+    {
+      "name": "after_health",
+      "taskReferenceName": "after_health",
+      "type": "SWITCH",
+      "evaluatorType": "graaljs",
+      "expression": "(function(){ if ($.h) return 'ok'; if ($.cutover && $.allow) return 'fallback'; return 'escalate'; })()",
+      "inputParameters": {
+        "h": "${health_check.output.healthy}",
+        "cutover": "${workflow.input.payload.incident.cutover}",
+        "allow": "${health_check.output.allowFallback}"
+      },
+      "decisionCases": {
+        "fallback": [
+          {
+            "name": "governance_open_approval",
+            "taskReferenceName": "fallback_approval_open",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "subjectType": "FALLBACK",
+              "subjectId": "${workflow.input.payload.incident.itemId}",
+              "group": "change-board",
+              "title": "Self-healing failed during cutover: move this integration's traffic back to the old route?",
+              "details": {
+                "incident": "${workflow.input.payload.incident}",
+                "health": "${health_check.output}"
+              },
+              "taskRef": "fallback_approval_human",
+              "workflowName": "poc5_self_heal"
+            }
+          },
+          {
+            "name": "fallback_approval_human",
+            "taskReferenceName": "fallback_approval_human",
+            "type": "HUMAN",
+            "inputParameters": {
+              "approvalId": "${fallback_approval_open.output.approvalId}",
+              "approvalGroup": "${fallback_approval_open.output.group}",
+              "assignees": "${fallback_approval_open.output.assignees}",
+              "title": "Self-healing failed during cutover: move this integration's traffic back to the old route?",
+              "details": {
+                "incident": "${workflow.input.payload.incident}",
+                "health": "${health_check.output}"
+              },
+              "escalationChain": "${fallback_approval_open.output.escalationChain}",
+              "dueAt": "${fallback_approval_open.output.dueAt}",
+              "__humanTaskDefinition": {
+                "assignmentCompletionStrategy": "LEAVE_OPEN",
+                "assignments": [],
+                "userFormTemplate": {
+                  "name": "merger_approval",
+                  "version": 1
+                },
+                "taskTriggers": [],
+                "displayName": "Self-healing failed during cutover: move this integration's traffic back to the old route?"
+              }
+            }
+          },
+          {
+            "name": "governance_record_decision",
+            "taskReferenceName": "fallback_approval_record",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "approvalId": "${fallback_approval_open.output.approvalId}",
+              "human": "${fallback_approval_human.output}"
+            }
+          },
+          {
+            "name": "poc5_fallback",
+            "taskReferenceName": "fallback",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "incident": "${workflow.input.payload.incident}",
+              "approval": "${fallback_approval_record.output}"
+            }
+          },
+          {
+            "name": "fallback_done",
+            "taskReferenceName": "fallback_done",
+            "type": "SWITCH",
+            "evaluatorType": "graaljs",
+            "expression": "(function(){ return $.a ? 'done' : 'escalate'; })()",
+            "inputParameters": {
+              "a": "${fallback.output.applied}"
+            },
+            "decisionCases": {
+              "escalate": [
+                {
+                  "name": "governance_open_approval",
+                  "taskReferenceName": "escalation_after_fallback_open",
+                  "type": "SIMPLE",
+                  "inputParameters": {
+                    "correlationId": "${workflow.input.correlationId}",
+                    "subjectType": "ESCALATION",
+                    "subjectId": "${workflow.input.payload.incident.itemId}",
+                    "group": "${health_check.output.onCallGroup}",
+                    "title": "Fallback was not applied: on-call engineer must act",
+                    "details": {
+                      "incident": "${workflow.input.payload.incident}",
+                      "fallback": "${fallback.output}"
+                    },
+                    "taskRef": "escalation_after_fallback_human",
+                    "workflowName": "poc5_self_heal"
+                  }
+                },
+                {
+                  "name": "escalation_after_fallback_human",
+                  "taskReferenceName": "escalation_after_fallback_human",
+                  "type": "HUMAN",
+                  "inputParameters": {
+                    "approvalId": "${escalation_after_fallback_open.output.approvalId}",
+                    "approvalGroup": "${escalation_after_fallback_open.output.group}",
+                    "assignees": "${escalation_after_fallback_open.output.assignees}",
+                    "title": "Fallback was not applied: on-call engineer must act",
+                    "details": {
+                      "incident": "${workflow.input.payload.incident}",
+                      "fallback": "${fallback.output}"
+                    },
+                    "escalationChain": "${escalation_after_fallback_open.output.escalationChain}",
+                    "dueAt": "${escalation_after_fallback_open.output.dueAt}",
+                    "__humanTaskDefinition": {
+                      "assignmentCompletionStrategy": "LEAVE_OPEN",
+                      "assignments": [],
+                      "userFormTemplate": {
+                        "name": "merger_approval",
+                        "version": 1
+                      },
+                      "taskTriggers": [],
+                      "displayName": "Fallback was not applied: on-call engineer must act"
+                    }
+                  }
+                },
+                {
+                  "name": "governance_record_decision",
+                  "taskReferenceName": "escalation_after_fallback_record",
+                  "type": "SIMPLE",
+                  "inputParameters": {
+                    "correlationId": "${workflow.input.correlationId}",
+                    "approvalId": "${escalation_after_fallback_open.output.approvalId}",
+                    "human": "${escalation_after_fallback_human.output}"
+                  }
+                }
+              ]
+            },
+            "defaultCase": []
+          }
+        ],
+        "escalate": [
+          {
+            "name": "governance_open_approval",
+            "taskReferenceName": "escalation_open",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "subjectType": "ESCALATION",
+              "subjectId": "${workflow.input.payload.incident.itemId}",
+              "group": "${health_check.output.onCallGroup}",
+              "title": "Self-healing could not fix this failure: on-call engineer must act",
+              "details": {
+                "incident": "${workflow.input.payload.incident}",
+                "diagnosis": "${resolved_class.output.result}",
+                "health": "${health_check.output}"
+              },
+              "taskRef": "escalation_human",
+              "workflowName": "poc5_self_heal"
+            }
+          },
+          {
+            "name": "escalation_human",
+            "taskReferenceName": "escalation_human",
+            "type": "HUMAN",
+            "inputParameters": {
+              "approvalId": "${escalation_open.output.approvalId}",
+              "approvalGroup": "${escalation_open.output.group}",
+              "assignees": "${escalation_open.output.assignees}",
+              "title": "Self-healing could not fix this failure: on-call engineer must act",
+              "details": {
+                "incident": "${workflow.input.payload.incident}",
+                "diagnosis": "${resolved_class.output.result}",
+                "health": "${health_check.output}"
+              },
+              "escalationChain": "${escalation_open.output.escalationChain}",
+              "dueAt": "${escalation_open.output.dueAt}",
+              "__humanTaskDefinition": {
+                "assignmentCompletionStrategy": "LEAVE_OPEN",
+                "assignments": [],
+                "userFormTemplate": {
+                  "name": "merger_approval",
+                  "version": 1
+                },
+                "taskTriggers": [],
+                "displayName": "Self-healing could not fix this failure: on-call engineer must act"
+              }
+            }
+          },
+          {
+            "name": "governance_record_decision",
+            "taskReferenceName": "escalation_record",
+            "type": "SIMPLE",
+            "inputParameters": {
+              "correlationId": "${workflow.input.correlationId}",
+              "approvalId": "${escalation_open.output.approvalId}",
+              "human": "${escalation_human.output}"
+            }
+          }
+        ]
+      },
+      "defaultCase": []
+    },
+    {
+      "name": "poc5_outcome",
+      "taskReferenceName": "outcome",
+      "type": "SIMPLE",
+      "inputParameters": {
+        "correlationId": "${workflow.input.correlationId}",
+        "incident": "${workflow.input.payload.incident}",
+        "resolved": "${resolved_class.output.result}",
+        "recovery": "${recovery_result.output.result}",
+        "health": "${health_check.output}",
+        "fallback": "${fallback.output}",
+        "approval": "${mapping_approval_record.output}",
+        "escalation": "${escalation_record.output}",
+        "escalationAfterFallback": "${escalation_after_fallback_record.output}",
+        "integrationId": "${gather_context.output.integrationId}"
       }
     }
   ],
   "outputParameters": {
-    "status": "${outcome.output.result.status}",
-    "recommendedAction": "${outcome.output.result.recommendedAction}",
-    "risk": "${outcome.output.result.risk}",
-    "evidence": "${outcome.output.result.evidence}",
-    "correlationId": "${outcome.output.result.correlationId}"
+    "status": "${outcome.output.status}",
+    "recommendedAction": "${outcome.output.recommendedAction}",
+    "risk": "${outcome.output.risk}",
+    "evidence": "${outcome.output.evidence}",
+    "correlationId": "${outcome.output.correlationId}"
   },
   "restartable": true,
   "timeoutPolicy": "ALERT_ONLY",
-  "timeoutSeconds": 0
+  "timeoutSeconds": 0,
+  "variables": {},
+  "failureWorkflow": "failure_to_event"
 }

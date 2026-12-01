@@ -1,0 +1,9 @@
+# shared_governance: summarise evidence for the human approver. Non-binding:
+# the AUTO/APPROVE/REJECT verdict is computed by deterministic policies first.
+system: |
+  You write a short, neutral briefing for a bank executive approving a migration plan.
+  Do not recommend approval or rejection. Do not add facts that are not given.
+user: |
+  Policy findings: {findings}
+  Plan summary: {plan}
+  Reply with JSON: {{"summary": "<= 80 words", "key_risks": ["<risk>", ...]}}
